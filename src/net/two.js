@@ -10,24 +10,23 @@
   const HINTS = [0, 1, 2.2], LINGER = [0, 18];
   const whole = (v, most) => Number.isInteger(v) && v >= 0 && v <= most;
 
-  /* What comes down the line is only somebody's word for it. Plain things, none of them long, and of the kind we expect. */
-  function plain(v, deep) {
-    if (v === null || typeof v === 'boolean') return v; if (typeof v === 'number') return Number.isFinite(v) ? v : 0; if (typeof v === 'string') return v.slice(0, 60);
-    if (typeof v !== 'object' || deep > 4) return null; if (Array.isArray(v)) return v.slice(0, 40).map(x => plain(x, deep + 1));
-    const out = {}; for (const k of Object.keys(v).slice(0, 60)) if (/^[a-z]\w{0,19}$/i.test(k) && !(k in {})) out[k] = plain(v[k], deep + 1); return out;
-  }
+  /* What comes down the line is only somebody's word for it. So here is all that an evening can remember, and what each of those things can be.
+     Whatever is not in here did not come from an evening, and is left out. */
   const kind = v => (Array.isArray(v) ? 'list' : v === null ? 'nothing' : typeof v), thing = v => (kind(v) === 'object' ? v : {});
+  const one = (...of) => v => (of.includes(v) ? v : undefined), yes = one(true, false), who = one('edie', 'gus'), many = most => v => (whole(v, most) ? v : undefined), times = many(1e6), words = most => v => (typeof v === 'string' ? v.slice(0, most) : undefined);
+  const each = (keys, is) => v => { const out = {}; v = thing(v); for (const k of keys) { const x = is(v[k]); if (x !== undefined) out[k] = x; } return out; };
+  const MEMO = {
+    word: v => one('', ...G.FLYING)(v), special: words(60), notes: v => (kind(v) === 'list' ? [0, 1].map(i => words(60)(v[i]) || '') : undefined),
+    regulars: v => (kind(v) === 'list' ? ['hatman', 'landlady', 'mother', 'nine', 'teacher'].filter(k => v.includes(k)).sort((a, b) => v.indexOf(a) - v.indexOf(b)) : undefined),
+    front: one('', 'edie', 'gus'), rang: who, looked: one('edie', 'gus', 'both'), half: one('big', 'small', 'fair'), told: yes, held: yes, meter: yes, signed: yes, bows: yes, peel: v => (typeof v === 'number' && v >= 0 && v <= 1 ? v : undefined), ducks: many(7),
+    nights: times, towns: times, skipped: times, back: times, rent: each(['china', 'floors', 'caught'], times), tips: each(['quick', 'perfect', 'late'], one(true)), timed: v => each(Object.keys(G.GAGS), one('quick', 'perfect', 'late'))(v),
+  };
   /* An evening somebody has kept, or nothing. */
   function evening(v) {
     if (kind(v) !== 'object' || typeof v.scene !== 'string' || G.sceneAt(v.scene) < 1) return null;
-    const names = thing(plain(v.names, 1)), memo = thing(plain(v.memo, 1)), usual = new G.Director({}).memo, text = x => (typeof x === 'string' ? x : '');
-    for (const k in usual) if (k in memo && kind(memo[k]) !== kind(usual[k])) delete memo[k];
-    if (memo.notes) memo.notes = [text(memo.notes[0]), text(memo.notes[1])]; if (memo.regulars) memo.regulars = memo.regulars.filter(x => typeof x === 'string');
-    let stats = null; if (kind(v.stats) === 'object') {
-      const s = thing(plain(v.stats, 1)), w = new G.World({}).stats; stats = {};
-      for (const k in w) { stats[k] = kind(s[k]) === kind(w[k]) ? s[k] : w[k]; if (kind(w[k]) === 'object') for (const q in w[k]) if (typeof stats[k][q] !== 'number') stats[k][q] = w[k][q]; }
-    }
-    return { scene: v.scene, names: { edie: text(names.edie), gus: text(names.gus) }, memo, stats };
+    const had = thing(v.memo), memo = {}; for (const k in MEMO) { const x = k in had ? MEMO[k](had[k]) : undefined; if (x !== undefined) memo[k] = x; }
+    let stats = null; if (kind(v.stats) === 'object') { stats = {}; const w = new G.World({}).stats; for (const k in w) stats[k] = kind(w[k]) === 'object' ? Object.assign(w[k], each(WHO, times)(v.stats[k])) : times(v.stats[k]) || 0; }
+    return { scene: v.scene, names: Object.assign({ edie: '', gus: '' }, each(WHO, words(14))(v.names)), memo, stats };
   }
   /* How it begins. Both of us read it here, and so does the one who wrote it: then there is only one way to read it. */
   function opening(m) {
@@ -139,6 +138,6 @@
     get quiet() { return this.door[0] || this.door[1] || this.dry > 1200; }
   }
   Two.f = new Float64Array(1); Two.u = new Uint32Array(Two.f.buffer);
-  Two.opening = opening; Two.evening = evening;
+  Two.opening = opening; Two.evening = evening; Two.memo = Object.keys(MEMO);
   G.Two = Two;
 })(globalThis.G = globalThis.G || {});

@@ -1,6 +1,6 @@
 'use strict';
 /* One evening on two devices, over all sorts of line. Whatever happens, the two stages are never different. */
-const test = require('node:test'), assert = require('node:assert'), { G, S, Pair, own, TICK } = require('./pair'), { K } = require('./bots');
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), { G, S, Pair, own, TICK } = require('./pair'), { K } = require('./bots');
 const { L, R, J, B, C } = K;
 
 /* ---- the keys on the line, without a game ---- */
@@ -127,9 +127,20 @@ test('an evening from the other end is read with care', () => {
   const e = G.Two.evening, good = kept('4.2'); assert.deepStrictEqual(e(good).memo, good.memo); assert.deepStrictEqual(e(good).names, good.names); assert.strictEqual(e(good).stats.falls.gus, 4); assert.strictEqual(e(good).stats.honks, 0);
   for (const bad of [null, 5, 'x', [], {}, { scene: 'nowhere' }, { scene: '0' }, { scene: 5 }, { scene: '__proto__' }]) assert.strictEqual(e(bad), null, JSON.stringify(bad));
   const odd = e({ scene: '4.2', names: 'x', memo: { regulars: 'all', notes: { 0: 'a' }, nights: 'many', word: 7, timed: [], x: { y: { z: { a: { b: { c: 1 } } } } }, 'a b': 1, constructor: 1, toString: 1 }, stats: { falls: 'often', beeps: null, calls: { edie: 'x' }, honks: Infinity } });
-  assert.deepStrictEqual(odd.names, { edie: '', gus: '' }); assert.deepStrictEqual(Object.keys(odd.memo), ['x']); assert.deepStrictEqual(odd.stats.falls, { edie: 0, gus: 0 }); assert.deepStrictEqual(odd.stats.calls, { edie: 0, gus: 0 }); assert.strictEqual(odd.stats.honks, 0); assert.strictEqual(odd.stats.beeps, 0);
-  assert.strictEqual(e({ scene: '4.2', names: { edie: 'x'.repeat(5000) } }).names.edie.length, 60); assert.strictEqual(e({ scene: '4.2', memo: { regulars: Array(9999).fill('hatman').concat({}) } }).memo.regulars.length, 40);
+  assert.deepStrictEqual(odd.names, { edie: '', gus: '' }); assert.deepStrictEqual(odd.memo, { timed: {} }); assert.deepStrictEqual(odd.stats.falls, { edie: 0, gus: 0 }); assert.deepStrictEqual(odd.stats.calls, { edie: 0, gus: 0 }); assert.strictEqual(odd.stats.honks, 0); assert.strictEqual(odd.stats.beeps, 0);
+  assert.strictEqual(e({ scene: '4.2', names: { edie: 'x'.repeat(5000) } }).names.edie.length, 14); assert.deepStrictEqual(e({ scene: '4.2', memo: { regulars: Array(9999).fill('mother').concat({}, 'nobody', 'hatman', '__proto__') } }).memo.regulars, ['mother', 'hatman']);
   assert.strictEqual(({}).polluted, undefined); e(JSON.parse('{"scene":"4.2","memo":{"__proto__":{"polluted":1}}}')); assert.strictEqual(({}).polluted, undefined);
+});
+test('nothing can be put into an evening that an evening would not have in it', () => {
+  const e = (k, v) => G.Two.evening({ scene: '3.1', memo: { [k]: v } }).memo[k], had = (k, v) => assert.deepStrictEqual(e(k, v), v, k), no = (k, ...l) => l.forEach(v => assert.strictEqual(e(k, v), undefined, k + ' ' + JSON.stringify(v)));
+  no('ducks', 1e15, 8, -1, 2.5, '3', null, [1]); had('ducks', 7); no('peel', 2, -1, NaN, Infinity, '1', null, [1], [], true); had('peel', 0.5); no('word', 'x', 'constructor', 7, null, ['PIANO']); had('word', 'PIANO'); no('looked', 'nobody', 1); had('looked', 'both'); no('rang', 'both', ''); had('rang', 'gus'); no('front', 'x'); no('told', 1, 'yes'); had('told', true); no('nights', -1, 1e9, 0.5); had('nights', 3);
+  assert.deepStrictEqual(e('timed', { ships: 'late', dish: 'x', constructor: 'late', nothing: 'late' }), { ships: 'late' }); assert.deepStrictEqual(e('rent', { china: 4, floors: -1, ' ': 1 }), { china: 4 }); assert.deepStrictEqual(e('tips', { late: true, quick: 1 }), { late: true }); assert.strictEqual(e('special', 'x'.repeat(999)).length, 60);
+  const f = G.Two.evening({ scene: '3.1', stats: { falls: { edie: -4, gus: 1.5 }, longest: 1e300, calls: { edie: 12 }, more: 1 } }).stats; assert.deepStrictEqual([f.falls, f.longest, f.calls, f.more], [{ edie: 0, gus: 0 }, 0, { edie: 12, gus: 0 }, undefined]);
+});
+test('everything that an evening remembers is known to the line', () => {
+  const seen = new Set(), dir = path.join(__dirname, '..', 'src'); for (const f of fs.readdirSync(dir, { recursive: true })) if (f.endsWith('.js')) for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/\bmemo\.(\w+)/g)) seen.add(m[1]);
+  const watch = o => new Proxy(o, { get(t, k) { if (typeof k === 'string' && k !== 'toJSON') seen.add(k); return t[k]; }, set(t, k, v) { seen.add(k); t[k] = v; return true; } }), tape = S.record(null, null, true); let mine = null;
+  assert.strictEqual(S.replay(G, tape, { before(d) { if (d.memo !== mine) mine = d.memo = watch(d.memo); } }), null); assert.ok(seen.size > 20, 'only saw ' + [...seen]); assert.deepStrictEqual([...seen].filter(k => !G.Two.memo.includes(k)), []);
 });
 test('an evening goes down the line and comes out as it was, at every scene there is', () => {
   const tape = S.record(null, null, true); let n = 0, was = -1; S.replay(G, tape, { after(d) { if (d.index === was) return; was = d.index; if (was < 1) return; const e = JSON.parse(JSON.stringify(d.snapshot())); assert.deepStrictEqual(G.Two.evening(e), e, d.def.id); assert.ok(JSON.stringify(e).length < 3000); n++; } }); assert.ok(n > 40);
