@@ -69,7 +69,7 @@
        last(): the last beginning this device has seen. start({ after, known, rtt }): for the host, when both are there; known: it is the one who was here before. hear(what, x): something about the evening.
        For the host, on(): is there a play going on, that a seat should be kept in? out(): is whoever has the other seat looking at something else? news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, late, moved. keep(): there is something new to remember. */
     constructor(o) {
-      this.o = o; this.number = o.number; this.word = o.word || ''; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.old = ''; this.oldTill = 0; this.state = ''; this.no = ''; this.noAt = 0; this.peer = null; this.callers = new Map(); this.met = []; this.shy = 0; this.deaf = this.lame = -9999; this.over = false; this.busy = false; this.ex = null;
+      this.o = o; this.number = o.number; this.word = o.word || ''; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.old = ''; this.oldTill = 0; this.state = ''; this.no = ''; this.noAt = 0; this.peer = null; this.callers = new Map(); this.met = []; this.asks = new Map(); this.shy = 0; this.deaf = this.lame = -9999; this.over = false; this.busy = false; this.ex = null;
       this.n = Math.floor(Math.random() * 1e6); this.slot = new Map(); this.sent = -99; this.rang = -9999; this.hope = Date.now(); this.direct = new Direct(this); this.look();
       this.ready = this.begin().catch(e => { this.state = 'nobody'; o.news('nobody', e); });
     }
@@ -95,8 +95,11 @@
       }
     }
     async atDoor(door, x) { const b = await seal(door, this.from, x); if (!this.over) this.ex.put(b); }
-    /* The guest rings, and goes on ringing. */
-    async ring() { const e = this.o.last ? this.o.last() : 0; await this.atDoor(this.doors[0], { v: V, rules: this.o.rules, me: this.me, pub: this.pub, e, out: G.unseen() ? 1 : 0, proof: this.pass ? await digest(this.pass + this.pub) : '' }); }
+    /* The guest rings, and goes on ringing. In every ring there is something that nobody has said before (k), and it has to be in the answer, and is good for one answer only: anybody who watches the boards could play an old one back to us. */
+    async ring() {
+      const e = this.o.last ? this.o.last() : 0, k = G.token(8), t = now(); for (const [x, at] of this.asks) if (t - at > 20000) this.asks.delete(x); this.asks.set(k, t);
+      await this.atDoor(this.doors[0], { v: V, rules: this.o.rules, me: this.me, pub: this.pub, k, e, out: G.unseen() ? 1 : 0, proof: this.pass ? await digest(this.pass + this.pub) : '' });
+    }
     /* May this caller sit down, although there is somebody in the seat, or was a moment ago? Whoever has it now can come back at any time (1), and whoever had it before them for a minute or two (2);
        but a page that nobody is looking at takes nobody's seat. It may have been forgotten, on another device, and its owner is the one who is sitting there.
        Anybody else must wait until there has been nobody for a good while; or, if there is no play yet, until whoever is there looks at something else. */
@@ -108,13 +111,13 @@
        A caller is only a caller until they have said something with the new key. Anybody who watches the boards can play an old ring back to us, as often as they like:
        then there is one more name in the book, and it never says anything, because what it said last time was said with another key. */
     async knock(m, door) {
-      if (!text(m.me, 40) || !text(m.pub, 120)) return; const id = m.me + m.pub, p = this.peer, t = now(), q = p && p.id === id ? p : this.callers.get(id);
-      if (q) { if (q.key && t - q.told > 150) { q.told = t; await this.pickUp(q); } return; } if (t < this.shy) return;
-      if (m.v !== V || m.rules && this.o.rules && m.rules !== this.o.rules) { if (!(p && p.up && t - p.heard < 5000)) { this.no = 'copy'; this.noAt = t; this.look(); } await this.atDoor(door, { v: V, you: m.me, no: 'copy' }); return; }
+      if (!text(m.me, 40) || !text(m.pub, 120) || !text(m.k, 40)) return; const id = m.me + m.pub, p = this.peer, t = now(), q = p && p.id === id ? p : this.callers.get(id);
+      if (q) { if (q.key && t - q.told > 150) { q.told = t; q.k = m.k; await this.pickUp(q); } return; } if (t < this.shy) return;
+      if (m.v !== V || m.rules && this.o.rules && m.rules !== this.o.rules) { if (!(p && p.up && t - p.heard < 5000)) { this.no = 'copy'; this.noAt = t; this.look(); } await this.atDoor(door, { v: V, you: m.me, k: m.k, no: 'copy' }); return; }
       this.met = this.met.filter(x => t - x < 1000); if (this.met.length > 20) return; this.met.push(t); this.callers.set(id, {}); if (this.callers.size > 24) this.callers.delete(this.callers.keys().next().value);
-      const known = !m.proof ? 0 : m.proof === await digest(this.pass + m.pub) ? 1 : this.old && t < this.oldTill && m.proof === await digest(this.old + m.pub) ? 2 : 0; if (p && p === this.peer && p.up && !this.free(p, known, !!m.out)) { this.callers.delete(id); await this.atDoor(door, { v: V, you: m.me, no: 'taken' }); return; }
+      const known = !m.proof ? 0 : m.proof === await digest(this.pass + m.pub) ? 1 : this.old && t < this.oldTill && m.proof === await digest(this.old + m.pub) ? 2 : 0; if (p && p === this.peer && p.up && !this.free(p, known, !!m.out)) { this.callers.delete(id); await this.atDoor(door, { v: V, you: m.me, k: m.k, no: 'taken' }); return; }
       const n = await this.meet(m.me, m.pub, G.token(16)).catch(() => null); if (!this.callers.has(id)) return; if (!n) { this.callers.delete(id); return; }
-      n.after = whole(m.e); n.known = known; n.door = door; n.told = now(); this.callers.set(id, n); await this.pickUp(n);
+      n.k = m.k; n.after = whole(m.e); n.known = known; n.door = door; n.told = now(); this.callers.set(id, n); await this.pickUp(n);
     }
     /* It really is somebody. If it is the same person in another window, the first window is told, or the two would go on taking the line from each other.
        If it is somebody new, whoever was here before may still come back for a minute or two (2). */
@@ -122,13 +125,13 @@
       const p = this.peer; if (p && p.up && q.known) this.sealed(p, null, 'moved'); if (q.known !== 1) { this.old = q.known ? '' : this.pass; this.oldTill = now() + 120000; this.pass = G.token(24); }
       this.callers.clear(); this.peer = q; q.up = true; q.heard = now(); this.no = ''; this.direct.drop(); this.direct.next = this.direct.tries = 0; if (this.o.keep) this.o.keep(); this.beat();
     }
-    async pickUp(p) { return this.atDoor(p.door, { v: V, rules: this.o.rules, you: p.me, me: this.me, pub: this.pub, salt: p.salt, proof: await digest(this.pass + p.pub + this.pub) }); }
+    async pickUp(p) { return this.atDoor(p.door, { v: V, rules: this.o.rules, you: p.me, k: p.k, me: this.me, pub: this.pub, salt: p.salt, proof: await digest(this.pass + p.pub + this.pub + p.salt + p.k) }); }
     /* In the middle of a call the guest listens at once only to the host who was there before. To anybody else who has the number, only when there has been nobody for a good while. */
     async answered(m) {
-      if (m.you !== this.me) return; if (m.no) { this.no = m.no === 'taken' ? 'taken' : 'copy'; this.noAt = now(); this.look(); return; }
+      if (m.you !== this.me || !(now() - this.asks.get(m.k) < 20000)) return; if (m.no) { this.no = m.no === 'taken' ? 'taken' : 'copy'; this.noAt = now(); this.look(); return; }
       const p = this.peer; if (!text(m.me, 40) || !text(m.pub, 120) || !text(m.salt, 40) || p && (p.id === m.me + m.pub && p.salt === m.salt || p.up && now() - p.heard < 2500)) return;
-      if (p && p.up && now() - p.heard < 15000 && m.proof !== await digest(this.pass + this.pub + m.pub)) return;          // while we look at this one, the right one may be answering too, and must not find us busy
-      if (this.busy || this.peer !== p) return; this.busy = true; try { this.peer = await this.meet(m.me, m.pub, m.salt); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat(); } finally { this.busy = false; }
+      if (p && p.up && now() - p.heard < 15000 && m.proof !== await digest(this.pass + this.pub + m.pub + m.salt + m.k)) return;          // while we look at this one, the right one may be answering too, and must not find us busy
+      if (this.busy || this.peer !== p) return; this.busy = true; this.asks.clear(); try { this.peer = await this.meet(m.me, m.pub, m.salt); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat(); } finally { this.busy = false; }
     }
     /* Out of my key and theirs, and a pinch of salt that the host has just thought of, a key that only the two of us have, and only this once. */
     async meet(me, pub, salt) {

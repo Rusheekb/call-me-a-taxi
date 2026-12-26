@@ -187,6 +187,14 @@ test('on the telephone', live, async t => {
 
   say('no exchange anywhere, and it says so', async () => { const g = await ring(['ws://localhost:1'], { number: number() }); await until('nobody', () => g.has('nobody'), 9000); g.line.close(); await until('over', () => g.line.over); });
 
+  say('an old answer, played back, is no answer', async () => {
+    const notes = [], x = await exchange(0, { slow: 5, see: (topic, data) => notes.push([topic, Buffer.from(data)]) }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); h.line.send('keys', 1); await until('something to be heard', () => g.heard.length); const pass = h.line.pass; h.line.shut(); const old = notes.filter(([, d]) => !(d[0] & 1));
+    /* she has another page now, and that one is cut off as well. Somebody who has watched the board plays back everything that her first page ever said to him */
+    const h2 = await ring([x.url], { number: n, host: true, pass }), him = () => g.line.peer.me === h2.line.me; await until('her second page', () => h2.starts.length && him() && g.line.state === 'up'); await wait(300); const heard = g.heard.length; h2.line.shut(); g.line.peer.heard -= 16000; await until('nobody', () => g.line.state !== 'up');
+    const ws = new WebSocket(x.url, 'mqtt'); ws.binaryType = 'arraybuffer'; await new Promise(r => { ws.onopen = r; }); ws.send(M.hello('mallory')); await wait(50); for (let i = 0; i < 3; i++) { for (const [topic, data] of old) ws.send(M.leave(topic, new Uint8Array(data))); await wait(400); }
+    assert.ok(old.length > 3 && old.some(([, d]) => !(d[0] & 2))); assert.ok(him(), 'he listens to a page that is long gone'); assert.notStrictEqual(g.line.state, 'up'); assert.strictEqual(g.heard.length, heard); const h3 = await ring([x.url], { number: n, host: true, pass }); await until('and then she is back', () => h3.starts.length === 1 && g.line.state === 'up'); assert.strictEqual(h3.starts[0].known, true); ws.close(); await over(x, h3, g);
+  });
+
   say('whoever watches the board learns nothing, and can neither ring with an old ring nor say anything twice', async () => {
     const notes = [], x = await exchange(0, { slow: 5, see: (topic, data) => notes.push([topic, Buffer.from(data)]) }), [h, g, n] = await both([x.url]); h.line.send('begin', { word: 'PUDDING' }); await until('the word', () => g.heard.length); const seen = g.heard.length;
     for (const [topic, data] of notes) { assert.match(topic, /^[0-9a-f]{32}\/[ab]$/); const s = topic + data.toString('latin1'); for (const word of [n, 'PUDDING', 'begin', 'sdp', h.line.pass]) assert.ok(!s.includes(word), 'the board can read ' + word); }
