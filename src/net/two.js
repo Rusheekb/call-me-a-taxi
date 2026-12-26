@@ -8,6 +8,8 @@
   const BUSY = 32;                                   // in with the keys: my scenery is not up yet
   const AWAY = 1, WRONG = 2;                         // on every packet: this page is out of sight; our stages differ
   const HINTS = [0, 1, 2.2], LINGER = [0, 18];
+  const ONCE = ['go', 'again', 'skip', 'top', 'swap', 'ask', 'bring'], REST = 30;          // one of these at a time: both of them pressing "skip" at once is one scene, and not two
+  const YEAR = 315360000;                            // in tenths of a second
   const whole = (v, most) => Number.isInteger(v) && v >= 0 && v <= most;
 
   /* What comes down the line is only somebody's word for it. So here is all that an evening can remember, and what each of those things can be.
@@ -39,25 +41,26 @@
     constructor(game, o) {
       this.game = game; this.send = o.send; this.me = o.host ? 0 : 1; this.now = o.now || (() => performance.now());          // nought is the host
       this.e = 0; this.s = null; this.met = false; this.dealt = null; this.torn = []; this.away = false; this.sent = 0;
-      this.evening = null; this.turn = 0; this.far = 0; this.help = { hints: 1, linger: [0, 0] }; this.parts = [0, 0]; this.clear();
+      this.evening = null; this.turn = 0; this.far = 0; this.kept = [0, 0]; this.help = { hints: 1, linger: [0, 0] }; this.parts = [0, 0]; this.clear();
     }
-    clear() { this.door = [false, false]; this.hold = [false, false]; this.card = null; this.goes = 0; this.acc = 0; this.dry = 0; this.idle = 0; }
+    clear() { this.door = [false, false]; this.hold = [false, false]; this.card = null; this.goes = 0; this.acc = 0; this.dry = 0; this.idle = 0; this.rest = 0; }
     /* Which part is mine, and what the other one is called tonight. */
     get seat() { return this.me ^ this.turn; }
     get them() { return NAME[1 - this.seat]; }
 
     /* ---- beginning, and beginning again ---- */
-    /* The host. What is not said stays as it was. on: straight back to the scene, and not to the telephones. after: the last beginning the other one has seen.
+    /* The host. What is not said stays as it was. on: straight back to the scene, and not to the telephones. Only then does the evening go down the line with it:
+       somebody who has only just rung is not told what two people have written on their cards. after: the last beginning the other one has seen.
        Beginnings are numbered by the clock, so that a page that has been reloaded, and has forgotten everything, does not begin before it began. */
     open(o) {
-      o = o || {}; const or = (a, b) => (a === undefined ? b : a);
-      const m = { e: Math.max(this.e + 1, (o.after || 0) + 1, Math.floor(Date.now() / 100)), on: !!o.on, turn: or(o.turn, this.turn), evening: or(o.evening, this.evening), far: Math.max(this.far, o.far || 0), hints: or(o.hints, this.help.hints), linger: this.help.linger, delay: o.delay || (this.s && this.s.delay) || 6 };
+      o = o || {}; const or = (a, b) => (a === undefined ? b : a), t = Math.floor(Date.now() / 100), on = !!o.on;
+      const m = { e: Math.max(this.e + 1, whole(o.after, t + YEAR) ? o.after + 1 : 0, t), on, turn: or(o.turn, this.turn), evening: on ? or(o.evening, this.evening) : null, far: Math.max(this.far, o.far || 0), hints: or(o.hints, this.help.hints), linger: this.help.linger, delay: o.delay || (this.s && this.s.delay) || 6 };
       this.dealt = JSON.parse(JSON.stringify(m)); this.send('begin', this.dealt); this.begin(opening(this.dealt));
     }
     begin(m) {
-      this.e = m.e; this.met = false; this.turn = m.turn; this.evening = m.evening; this.far = m.far; this.help = { hints: m.hints, linger: m.linger };
+      this.e = m.e; this.met = false; this.turn = m.turn; this.evening = m.evening; this.kept = [0, 0]; this.far = m.far; this.help = { hints: m.hints, linger: m.linger };
       this.s = new G.Stream({ delay: m.delay }); this.s.flags = this.away ? AWAY : 0; this.clear();
-      const g = this.game; g.two = this; this.say('me', [g.linger, g.far]); g.begun(m.on && !!m.evening); if (g.paused) this.say('door', true); if (this.away) this.post();          // or they would not know why nothing moves
+      const g = this.game; g.two = this; this.say('me', [g.linger, g.far, g.place]); g.begun(m.on && !!m.evening); if (g.paused) this.say('door', true); if (this.away) this.post();          // or they would not know why nothing moves
     }
     /* Our stages are not the same any more. That ought to be impossible. If it happens, the scene starts again for both. */
     differ() {
@@ -95,7 +98,7 @@
     keys() { const k = this.game.keys(this.seat) & 31; return (this.still ? 0 : k) | (this.game.busy ? BUSY : 0); }
     tick(t) {
       const h = this.me ? [t.theirs, t.mine] : [t.mine, t.theirs], c = this.me ? [t.heard, t.said] : [t.said, t.heard];          // the host first, on both devices
-      for (const who of [0, 1]) for (const [, what, x] of c[who]) this.obey(who, what, x);
+      for (const who of [0, 1]) for (const [, what, x] of c[who]) { if (ONCE.includes(what)) { if (t.n < this.rest) continue; this.rest = t.n + REST; } this.obey(who, what, x); }
       if (!this.still) this.game.play(h[this.turn] & 31, h[1 - this.turn] & 31, !!((h[0] | h[1]) & BUSY));
       if (t.n % 32 === 0) this.s.check(t.n, this.sum());
     }
@@ -104,13 +107,14 @@
       const g = this.game, theirs = who !== this.me;
       if (what === 'door') this.door[who] = x === true;
       else if (what === 'up') { if (x === this.goes) this.hold[who] = false; }
-      else if (what === 'me') { if (Array.isArray(x)) { if (LINGER.includes(x[0])) this.help.linger[who] = x[0]; if (whole(x[1], G.SCENES.length - 1)) this.far = Math.max(this.far, x[1]); g.apply(); } }
+      else if (what === 'me') { if (Array.isArray(x)) { if (LINGER.includes(x[0])) this.help.linger[who] = x[0]; if (whole(x[1], G.SCENES.length - 1)) this.far = Math.max(this.far, x[1]); if (whole(x[2], G.SCENES.length - 1)) this.kept[who] = x[2]; g.apply(); } }
       else if (what === 'wrote') { const c = this.card; if (c && c.by === (who ^ this.turn) && typeof x === 'string' && x.trim()) { this.card = null; g.wrote(); c.done(x.trim().slice(0, c.max)); } }
       else if (what === 'hints') { if (HINTS.includes(x)) { this.help.hints = x; g.apply(); } }
       else if (what === 'swap') { this.turn ^= 1; g.apply(); g.told(what, theirs); }
       else if (what === 'go') { if (whole(x, this.far) && x > 0) { g.obey(what, x); g.told(what, theirs); } }
       else if (what === 'ask' || what === 'again' || what === 'skip') { if (g.d.index > 0) { g.obey(what); g.told(what, theirs); } }
       else if (what === 'top') { g.obey(what); g.told(what, theirs); }
+      else if (what === 'bring') { const v = g.d.index === 0 && this.kept[who] > 1 ? evening(x) : null; if (v) { this.evening = v; g.resume(); g.told(what, theirs); } }
     }
     /* A scene that somebody has jumped to begins with the scenery up at both ends, or it does not begin. */
     curtain(on) { this.goes++; this.hold = [on, on]; }
@@ -118,6 +122,8 @@
     write(o) { const by = o.shut ? 1 - WHO.indexOf(o.shut) : WHO.indexOf(o.by || 'gus'); this.card = { by, max: o.max || 24, done: o.done }; this.game.card(o, by === this.seat, v => this.say('wrote', v)); }
     /* By parts, and not by persons. */
     get linger() { const l = this.help.linger, by = this.parts; by[this.turn] = l[0]; by[1 - this.turn] = l[1]; return by; }
+    /* Where each of them has kept an evening, if they have. That much is said at once; the rest only when it is brought. */
+    get places() { return { edie: this.kept[this.turn], gus: this.kept[1 - this.turn] }; }
 
     /* The stage in one number: where everybody is, to the last digit, and how far the script has got. */
     sum() {

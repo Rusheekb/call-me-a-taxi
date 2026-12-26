@@ -37,13 +37,13 @@
       s.cross = 1; d.emit('beeps', { x: 480, y: 320 }); yield 116;
       d.sfx('engaged', { on: true });
 
-      /* Somebody has been here before. */
-      const g = d.game, kept = g && g.evening, at = kept ? G.sceneAt(kept.scene) : -1;
-      if (at > 1) {
-        s.pick = { at: 0, from: g.whereabouts(at) }; let n = 0;
-        yield () => { n++; for (const who of WHO) { if (d.hit(who, L)) { s.pick.at = 0; d.emit('flick', {}); } if (d.hit(who, R)) { s.pick.at = 1; d.emit('flick', {}); } } return n > 20 && WHO.some(who => d.hit(who, C)); };
+      /* Somebody has been here before. On two devices it may be only one of them, and then it is for that one to say. */
+      const g = d.game, by = (g && g.places) || {}, has = WHO.filter(who => by[who] > 1);
+      if (has.length) {
+        s.pick = { at: 0, by }; let n = 0, who = null;
+        yield () => { n++; for (const k of has) { if (d.hit(k, L)) { s.pick.at = 0; d.emit('flick', {}); } if (d.hit(k, R)) { s.pick.at = 1; d.emit('flick', {}); } } who = has.find(k => d.hit(k, C)); return n > 20 && !!who; };
         d.sfx('engaged', { on: false });
-        if (s.pick.at === 0) { g.resume(); yield () => false; }
+        if (s.pick.at === 0) { g.goOn(who); yield () => false; }
         s.pick = null; g.fresh(); yield () => false;
       }
 

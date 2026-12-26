@@ -33,6 +33,11 @@
     /* What there is of an evening. The one on two devices is kept apart, on both of them: nobody's own is written over by somebody else's. */
     get evening() { return this.two ? this.two.evening : this.saved.evening; }
     set evening(e) { if (e) e = Object.assign(copy(e), { when: Date.now() }); if (this.two) this.two.evening = this.saved.line = e; else this.saved.evening = e; }
+    /* What this device has to go on with, and where that is. On two devices either of them may have something, and only they can bring it: see `bring` in net/two.js. */
+    get book() { const { line, evening } = this.saved, when = e => (e && e.when) || 0; return this.two && when(line) >= when(evening) && line || evening; }
+    get place() { const e = this.book; return e ? Math.max(0, G.sceneAt(e.scene)) : 0; }
+    get places() { const n = this.place; return this.two ? this.two.places : { edie: n, gus: n }; }
+    goOn(who) { const t = this.two; if (!t) this.resume(); else if (t.seat === (who === 'gus' ? 1 : 0)) t.say('bring', copy(this.book)); }
     resume() { const e = this.evening, i = e ? G.sceneAt(e.scene) : -1; if (i < 1) { this.fresh(); return; } this.d.reset(); this.d.restore(copy(e)); this.d.keep = this.d.world; this.go(i); }
 
     begin(i) { this.unwrite(); this.view.reset(); this.d.done = false; this.d.world = this.d.keep || null; this.d.def = null; this.d.open(i, true); this.lastAct = null; this.arrived(); }

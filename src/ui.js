@@ -147,7 +147,7 @@
     /* They have done something to the evening, and here it happens as well. It would be odd not to say so. */
     told(what, theirs) {
       const t = this.game.two, was = NAME[t.seat]; if (what === 'swap') { this.note(`You are ${was} now.`); return; } if (!theirs) return;
-      this.note({ again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.` }[what] || '');
+      this.note({ again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.`, bring: `${t.them} had kept the place. On you go.` }[what] || '');
     }
     /* The evening begins, on both devices, and the telephone is put away. */
     joined() { if (G.lobby) G.lobby.away(); }

@@ -27,9 +27,10 @@
     /* How many ticks of mine are wanted: one, as a rule. None just after the delay has been made shorter, and two when it has grown. */
     get want() { return this.n + this.delay - this.mineTo; }
     fill(v) { this.mine.push(v & 63); }
-    get ready() { return this.to > this.n && this.mineTo > this.n; }
-    /* Something to be done to the game, and not in it: at the first tick whose keys have not been sent yet, on both devices. */
-    say(name, x) { this.said.push(x === undefined ? [this.mineTo, name] : [this.mineTo, name, x]); }
+    get ready() { return this.to > this.n && this.mineTo > this.n && this.n - this.acked < FAR; }          // somebody who never hears anything is not playing
+    /* Something to be done to the game, and not in it: at the first tick whose keys have not been sent yet, on both devices.
+       If that is a long time coming, somebody may open and close the menu fifty times. Only the last of each kind counts, or the packet would become too long for the other one to read. */
+    say(name, x) { const at = this.mineTo; this.said = this.said.filter(c => c[0] !== at || c[1] !== name); this.said.push(x === undefined ? [at, name] : [at, name, x]); }
 
     /* The keys of both for the next tick, and what either of them wants done before it. */
     take() {
