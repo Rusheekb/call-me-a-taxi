@@ -35,6 +35,8 @@ There is no way to play it alone. It takes about an hour, in eight short acts wi
 
 ### On two devices, anywhere
 
+<img src="docs/pictures/edie.jpg" width="49%" alt="The stage as it is on Edie’s device: Gus is a taxi, half way up a ramp. It says “You call” over her word card, and “you” at her feet"> <img src="docs/pictures/gus.jpg" width="49%" alt="The same moment on Gus’s device: it says “Edie calls” over her card, and “you” under the taxi">
+
 1. Both of you open the page.
 2. One of you presses **Or ring one up, on another device** and then **Get a number**. Read the number out, or send the link under it. On a computer you can go and look at something else in the meantime: it rings.
 3. The other one opens the link, or presses **Ring a number** and types it in.
