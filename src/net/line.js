@@ -7,6 +7,7 @@
 (function (G) {
   'use strict';
   const V = 1;                                       // the way we talk. Whoever has another number here talks in another way
+  const LATE = 3 * 3600e3;                           // nobody lets it ring for longer than this. It is a page that somebody has forgotten
   G.STUN = G.STUN || ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
   const S = globalThis.crypto && crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder(), now = () => performance.now(), LONG = 16000;
   const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -66,10 +67,10 @@
   class Line {
     /* number, word, host, rules: which copy of the rules this page has, if it knows; pass: what the two of them agreed on before one of them reloaded the page.
        last(): the last beginning this device has seen. start({ after, known, rtt }): for the host, when both are there; known: it is the one who was here before. hear(what, x): something about the evening.
-       on(): for the host: is there a play going on, that a seat should be kept in? news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, moved. keep(): there is something new to remember. */
+       on(): for the host: is there a play going on, that a seat should be kept in? news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, late, moved. keep(): there is something new to remember. */
     constructor(o) {
       this.o = o; this.number = o.number; this.word = o.word || ''; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.old = ''; this.oldTill = 0; this.state = ''; this.no = ''; this.noAt = 0; this.peer = null; this.callers = new Map(); this.met = []; this.shy = 0; this.deaf = this.lame = -9999; this.over = false; this.busy = false; this.ex = null;
-      this.n = Math.floor(Math.random() * 1e6); this.slot = new Map(); this.sent = -99; this.rang = -9999; this.born = now(); this.direct = new Direct(this); this.look();
+      this.n = Math.floor(Math.random() * 1e6); this.slot = new Map(); this.sent = -99; this.rang = -9999; this.hope = Date.now(); this.direct = new Direct(this); this.look();
       this.ready = this.begin().catch(e => { this.state = 'nobody'; o.news('nobody', e); });
     }
     get from() { return this.host ? 0 : 1; }
@@ -135,7 +136,7 @@
     async sealed(p, boards, ...x) { try { const b = await seal(p.key, this.from | 2, [++this.n, ...x]); if (!this.over) for (const at of boards || this.ex.boards) at.put(b); } catch (e) { /* the next one, then */ } }
     tell(...x) { return this.peer ? this.sealed(this.peer, null, ...x) : Promise.resolve(); }
     took(x, board) {
-      const p = this.peer; if (!p || this.over) return; p.heard = now(); p.left = false; if (!p.up || this.state !== 'up') { p.up = true; this.look(); }
+      const p = this.peer; if (!p || this.over) return; p.heard = now(); this.hope = Date.now(); p.left = false; if (!p.up || this.state !== 'up') { p.up = true; this.look(); }
       const [what, a, b] = x;
       if (what === 'ping') { if (typeof a === 'number') { if (board) this.sealed(p, [board], 'pong', a); else this.direct.put(['pong', a]); } if (!this.host && text(b, 40) && b !== this.pass) { this.pass = b; if (this.o.keep) this.o.keep(); } }
       else if (what === 'pong') { const ms = now() - a; if (ms >= 0 && ms < 20000) { if (board) { board.rtt = board.rtt === null ? ms : board.rtt * 0.6 + ms * 0.4; board.at = now(); } p.rtt = ms; if (this.host && !p.begun) { p.begun = true; this.o.start({ after: p.after, known: !!p.known, rtt: ms }); } } }
@@ -152,8 +153,9 @@
     }
     /* Five times a second, whatever happens. */
     beat() {
-      if (this.over) return; const t = now(), p = this.peer, lost = !p || !p.up || t - p.heard > 3000;
-      if (!this.host && lost && t - this.rang > (t - this.born < 90000 || p ? 1000 : 4000)) { this.rang = t; this.ring().catch(() => {}); }
+      if (this.over) return; const t = now(), p = this.peer, lost = !p || !p.up || t - p.heard > 3000, long = Date.now() - this.hope;
+      if (!this.host && long > LATE) { this.gone('late'); return; }
+      if (!this.host && lost && t - this.rang > (long < 120000 ? 1000 : long < 1200000 ? 4000 : 15000)) { this.rang = t; this.ring().catch(() => {}); }
       if (p) {
         for (const b of this.ex.up) if (b.rtt !== null && t - b.at > 6000 && !this.direct.good) b.rtt = null;
         if (t - p.pinged > (p.rtt === null || lost ? 500 : this.direct.good ? 15000 : 2500)) { p.pinged = t; for (const b of this.ex.up) this.sealed(p, [b], 'ping', t, ...(this.host ? [this.pass] : [])); }
@@ -163,9 +165,9 @@
       this.look();
     }
     /* The page can be seen again. Nobody knows what has become of the line in the meantime. */
-    wake() { if (this.ex) this.ex.wake(); this.direct.next = 0; this.direct.tries = 0; this.rang = -9999; if (this.peer) this.peer.pinged = -9999; }
-    /* They have hung up. The host's number is still good, but not for the next few seconds: whoever is here may have had enough, and must have time to say so. The guest has nobody to talk to. */
-    gone() { this.peer = null; this.callers.clear(); this.direct.drop(); if (this.host) { this.shy = now() + 4000; this.old = ''; this.pass = G.token(24); this.o.news('bye'); this.state = 'bye'; this.look(); } else { this.shut(); this.state = 'bye'; this.o.news('bye'); } }
+    wake() { this.hope = Date.now(); if (this.ex) this.ex.wake(); this.direct.next = 0; this.direct.tries = 0; this.rang = -9999; if (this.peer) this.peer.pinged = -9999; }
+    /* They have hung up, or nothing has been heard of them for hours (late). The host's number is still good, but not for the next few seconds: whoever is here may have had enough, and must have time to say so. The guest has nobody to talk to. */
+    gone(why) { this.peer = null; this.callers.clear(); this.direct.drop(); if (this.host) { this.shy = now() + 4000; this.old = ''; this.pass = G.token(24); this.o.news('bye'); this.state = 'bye'; this.look(); } else { this.shut(); this.state = why || 'bye'; this.o.news(this.state); } }
     shut() { this.over = true; clearInterval(this.timer); clearTimeout(this.later); this.direct.drop(); if (this.ex) this.ex.close(); }
     close() { if (this.over) return; this.direct.put(['bye']); const p = this.tell('bye'), end = () => this.shut(); this.o = Object.assign({}, this.o, { news() {}, hear() {}, start() {} }); p.then(() => setTimeout(end, 200), end); }
   }

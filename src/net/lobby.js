@@ -25,10 +25,12 @@
       this.kept = 'null'; this.page = ''; this.n = 0; this.tries = 0; this.since = 0;
       document.addEventListener('visibilitychange', () => { this.remember(); if (this.two && this.two !== game.two) this.two.hide(document.hidden); if (document.hidden) return; if (this.title) this.bell(false); if (this.line) { this.line.wake(); this.awake(); } });
       /* The same person, in another window: whoever picks the telephone up there has put it down here. */
-      try { this.wall = new BroadcastChannel(KEY); this.wall.onmessage = e => { const l = this.line, x = e.data; if (l && !l.over && x && x.line === l.number + l.host && x.at > this.at) { l.shut(); this.heard('moved'); } }; } catch (e) { this.wall = null; }
+      try { this.wall = new BroadcastChannel(KEY); this.wall.onmessage = e => { const l = this.line, x = e.data; if (!l || l.over || !x || x.line !== l.number + l.host || x.at === this.at) return; const seen = !document.hidden; if (x.seen === seen ? x.at > this.at : x.seen) { l.shut(); this.heard('moved'); } else this.claim(); }; } catch (e) { this.wall = null; }
       window.addEventListener('online', () => { if (this.line) this.line.wake(); }); window.addEventListener('pagehide', () => this.remember()); window.addEventListener('hashchange', () => this.called());
       setInterval(() => this.beat(), 100);
     }
+    /* The window they are looking at has it; or, if they are looking at both or at neither, the later one. A browser that opens all of last night's windows again opens most of them where nobody sees them. */
+    claim() { if (this.wall && this.line) this.wall.postMessage({ line: this.line.number + this.line.host, at: this.at, seen: !document.hidden }); }
     /* Is there a telephone here at all? Not in a frame that lets nothing through. */
     get able() { return !globalThis.claude && G.Line.able(); }
     /* The page has just been opened. Perhaps we were in the middle of a call, or somebody has sent us here with a number. */
@@ -109,9 +111,9 @@
 
     /* ---- the line ---- */
     async call(number, host, pass, word) {
-      this.putDown(); const mine = this.calling = {}; this.since = this.began = now(); this.at = Date.now() + Math.random(); if (this.wall) this.wall.postMessage({ line: number + host, at: this.at }); if (this.rules === undefined) this.rules = await copy('force-cache'); if (this.calling !== mine) return;
+      this.putDown(); const mine = this.calling = {}; this.since = this.began = now(); this.at = Date.now() + Math.random(); if (this.rules === undefined) this.rules = await copy('force-cache'); if (this.calling !== mine) return;
       this.partner(host); let l = null; l = this.line = new G.Line({ number, word, host, pass, rules: this.rules, last: () => (this.two && this.two.e) || (this.was && this.was.e) || 0, hear: (what, x) => { if (this.two) this.two.hear(what, x); }, start: o => this.start(o), on: () => !!this.game.two && this.game.two === this.two && this.game.d.index > 0, keep: () => this.remember(), news: s => { if (l && this.line === l) this.heard(s); } });
-      this.calling = null; this.remember(); this.hall(); this.awake();
+      this.calling = null; this.claim(); this.remember(); this.hall(); this.awake();
     }
     /* Whoever is going to be at the other end. */
     partner(host) { const t = this.two = new G.Two(this.game, { host, before: !!this.was, send: (what, x) => { if (this.line && this.two === t) this.line.send(what, x); } }); t.away = document.hidden; this.met = false; this.bell(false); }
@@ -124,11 +126,11 @@
       else { this.was = null; this.met = false; t.open({ on: false, turn: 0, far: s.far, hints: s.set.hints, after: o.after, delay }); }
     }
     heard(state) {
-      this.since = now(); if (state === 'copy') this.renew(); if (state !== 'bye' && state !== 'moved') { this.say(); return; }
-      const g = this.game, l = this.line, on = g.two, them = on ? on.them : 'They', n = l.number, stay = l.host && state === 'bye'; this.was = null; if (state === 'bye') this.last(l.host, null);
+      this.since = now(); if (state === 'copy') this.renew(); if (state !== 'bye' && state !== 'moved' && state !== 'late') { this.say(); return; }
+      const g = this.game, l = this.line, on = g.two, them = on ? on.them : 'They', n = l.number, stay = l.host && state === 'bye'; this.was = null; if (state !== 'moved') this.last(l.host, null);
       if (stay) this.partner(true); else this.putDown(); if (on) g.alone(); else if (stay) { this.say(); return; }
       if (state === 'moved') this.show('You are on the other one', G.el('p', {}, 'This telephone has been picked up in another window.'), this.stack(['Put this one down', () => this.back()]));
-      else this.show(on ? them + ' has hung up' : 'They have hung up', G.el('p', {}, 'The evening is kept, at both ends.', l.host ? ` Your number is still ${G.Line.spell(n)}.` : ''), this.stack(...(l.host ? [['Wait for it to ring', () => this.hall()], ['Another number', () => this.another()]] : [['Ring again', () => this.ring(n)]]), ['Hang up', () => { this.hangUp(); this.back(); }]));
+      else this.show(state === 'late' ? 'Nobody there' : on ? them + ' has hung up' : 'They have hung up', G.el('p', {}, state === 'late' ? `It has been ringing at ${G.Line.spell(n)} for three hours. ${on ? 'The evening is kept, at both ends.' : 'They may have gone out.'}` : 'The evening is kept, at both ends.', l.host ? ` Your number is still ${G.Line.spell(n)}.` : ''), this.stack(...(l.host ? [['Wait for it to ring', () => this.hall()], ['Another number', () => this.another()]] : [['Ring again', () => this.ring(n)]]), ['Hang up', () => { this.hangUp(); this.back(); }]));
     }
     /* It rings. Once, for whoever is sitting in front of it; if they are looking at something else, until they come, or for as long as anybody lets a telephone ring. */
     bell(on) {

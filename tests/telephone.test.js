@@ -71,6 +71,11 @@ test('on the telephone', live, async t => {
     play = false; c.line.shut(); h.line.peer.heard -= 9000; const d = await ring([x.url], { number: n }); await until('at once', () => h.starts.length === 4 && d.line.state === 'up', 3000); await over(x, h, d);
   });
 
+  say('a page that somebody has forgotten does not ring for ever', async () => {
+    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('up at both ends', () => g.line.state === 'up'); h.line.shut(); g.line.peer.heard -= 9000; let rung = 0; const ring = g.line.ring.bind(g.line); g.line.ring = () => { rung++; return ring(); };
+    await wait(2300); assert.ok(rung > 1, 'it does not ring at all'); g.line.hope -= 3600e3; g.line.rang = performance.now(); rung = 0; await wait(2300); assert.strictEqual(rung, 0); g.line.hope -= 2 * 3600e3; await until('it puts itself down', () => g.line.over, 2000); assert.strictEqual(g.news[g.news.length - 1], 'late'); await over(x, g);
+  });
+
   say('after a laptop has been asleep its boards are dead, and it finds that out in seconds', async () => {
     const x = await exchange(0, { slow: 5 }), y = await exchange(0, { slow: 5 }), [h, g] = await both([x.url, y.url]); await until('both boards', () => g.line.ex.up.length === 2 && h.line.ex.up.length === 2); const guest = l => [...l.topics].some(t => t.endsWith('/a')); x.hang(guest); y.hang(guest); g.line.ex.clock -= 60000; const t = Date.now(); g.heard.length = 0;
     await until('it hears the host again', () => { h.line.send('keys', 1); return g.heard.length; }, 6500); assert.ok(Date.now() - t > 1000); assert.strictEqual(h.starts.length, 1); await over([x, y], h, g);
