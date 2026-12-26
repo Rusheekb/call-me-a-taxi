@@ -93,3 +93,13 @@ test('on the telephone', live, async t => {
 
   await Promise.all(all);
 });
+
+/* The browser gives a page that nobody is looking at one tick of its clock a second, and later one a minute. Whoever waits for a call may well be reading something else. */
+test('a page out of sight has hardly a clock, and can be rung up all the same', { skip: live.skip }, async () => {
+  const x = await exchange(0, { slow: 5 }), n = number(), h = await ring([x.url], { number: n, host: true }); await until('waiting', () => h.line.state === 'waiting'); clearInterval(h.line.timer); clearInterval(h.line.ex.timer); const was = globalThis.document; let g; globalThis.document = { hidden: true };
+  try {
+    const b = h.line.ex.boards[0], later = ms => { b.seen -= ms; b.pinged -= ms; b.beat(); }; for (let i = 0; i < 3; i++) { later(61000); const seen = b.seen; assert.ok(b.up, 'it was dropped for having been silent for a minute'); await until('an answer', () => b.seen > seen); } assert.strictEqual(x.told.calls, 1);
+    g = await ring([x.url], { number: n }); await until('they are through', () => h.starts.length && g.line.state === 'up', 3000); h.line.send('begin', 1); h.line.send('keys', 2); await until('both of the things it had to say', () => g.heard.length === 2, 1000);
+    x.o.deaf = true; later(61000); assert.ok(b.up); later(21000); assert.ok(!b.up, 'it was asked, and has not answered');
+  } finally { globalThis.document = was; await over(x, h, g); }
+});

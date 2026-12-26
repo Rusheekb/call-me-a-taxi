@@ -25,7 +25,7 @@
   class Board {
     constructor(url, o) { this.url = url; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
     open() {
-      clearTimeout(this.timer); this.up = false; this.rest = new Uint8Array(0); this.seen = now(); let ws;
+      clearTimeout(this.timer); this.up = false; this.rest = new Uint8Array(0); this.seen = now(); this.pinged = -Infinity; let ws;
       try { ws = this.ws = new WebSocket(this.url, 'mqtt'); } catch (e) { this.lost(); return; }
       ws.binaryType = 'arraybuffer'; const ours = f => e => { if (this.ws === ws) f(e); };
       this.timer = setTimeout(ours(() => this.lost()), 9000);
@@ -46,8 +46,8 @@
       if (ws) try { ws.close(); } catch (e) { /* it never opened */ } if (!this.over) this.timer = setTimeout(() => this.open(), wait); this.o.news();
     }
     put(data) { if (this.up && this.ws.readyState === 1 && this.ws.bufferedAmount < LONG) this.ws.send(M.leave(this.o.speakAt, data)); }
-    /* Every second or so. A board that answers nothing is not there. */
-    beat() { if (!this.up) return; const t = now(); if (t - this.seen > 45000) this.lost(); else if (t - Math.max(this.seen, this.pinged || 0) > 20000) { this.pinged = t; this.ws.send(M.ping()); } }
+    /* Every second or so; but only once a minute, if the page is out of sight and the browser is saving its strength. So it is not the silence that counts, but a question without an answer. */
+    beat() { if (!this.up) return; const t = now(), asked = this.pinged > this.seen; if (t - (asked ? this.pinged : this.seen) < 20000) return; if (asked) this.lost(); else { this.pinged = t; this.ws.send(M.ping()); } }
     close() { this.over = true; if (this.up) try { this.ws.send(M.bye()); } catch (e) { /* then not */ } this.lost(); }
   }
 

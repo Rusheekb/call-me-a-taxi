@@ -36,7 +36,7 @@ There is no way to play it alone. It takes about an hour, in eight short acts wi
 ### On two devices, anywhere
 
 1. Both of you open the page.
-2. One of you presses **Or ring one up, on another device** and then **Get a number**. Read the number out, or send the link under it.
+2. One of you presses **Or ring one up, on another device** and then **Get a number**. Read the number out, or send the link under it. On a computer you can go and look at something else in the meantime: it rings.
 3. The other one opens the link, or presses **Ring a number** and types it in.
 
 Now you are both in the same evening, each at your own end. Whoever got the number is Edie and whoever rang is Gus, until you choose "Change parts" in the menu. All the keys in the table are yours, or a gamepad, or the touch buttons. (Turn a phone on its side.)

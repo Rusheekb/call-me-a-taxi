@@ -58,7 +58,7 @@
     begin(m) {
       this.e = m.e; this.met = false; this.turn = m.turn; this.evening = m.evening; this.far = m.far; this.help = { hints: m.hints, linger: m.linger };
       this.s = new G.Stream({ delay: m.delay }); this.s.flags = this.away ? AWAY : 0; this.clear();
-      const g = this.game; g.two = this; this.say('me', [g.linger, g.far]); g.begun(m.on && !!m.evening); if (g.paused) this.say('door', true);
+      const g = this.game; g.two = this; this.say('me', [g.linger, g.far]); g.begun(m.on && !!m.evening); if (g.paused) this.say('door', true); if (this.away) this.post();          // or they would not know why nothing moves
     }
     /* Our stages are not the same any more. That ought to be impossible. If it happens, the scene starts again for both. */
     differ() {

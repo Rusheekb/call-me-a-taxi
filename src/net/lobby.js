@@ -23,7 +23,7 @@
     constructor(game) {
       this.game = game; this.ui = game.ui; this.line = this.two = null; this.was = null;          // was: what we were doing before the page was reloaded
       this.kept = 'null'; this.page = ''; this.n = 0; this.tries = 0; this.since = 0;
-      document.addEventListener('visibilitychange', () => { this.remember(); if (!document.hidden && this.line) { this.line.wake(); this.awake(); } });
+      document.addEventListener('visibilitychange', () => { this.remember(); if (this.two && this.two !== game.two) this.two.hide(document.hidden); if (document.hidden) return; if (this.title) this.bell(false); if (this.line) { this.line.wake(); this.awake(); } });
       window.addEventListener('online', () => { if (this.line) this.line.wake(); }); window.addEventListener('pagehide', () => this.remember()); window.addEventListener('hashchange', () => this.called());
       setInterval(() => this.beat(), 100);
     }
@@ -102,7 +102,7 @@
       this.calling = null; this.remember(); this.hall();
     }
     /* Whoever is going to be at the other end. */
-    partner(host) { const t = this.two = new G.Two(this.game, { host, send: (what, x) => { if (this.line && this.two === t) this.line.send(what, x); } }); this.met = false; }
+    partner(host) { const t = this.two = new G.Two(this.game, { host, send: (what, x) => { if (this.line && this.two === t) this.line.send(what, x); } }); t.away = document.hidden; this.met = false; this.bell(false); }
     /* For the host: they are both there. */
     start(o) {
       const g = this.game, s = g.saved, t = this.two, w = this.was, delay = clamp(Math.ceil(o.rtt / 2 / (1000 / 60)) + 2, 3, 15), when = e => (e && e.when) || 0;
@@ -117,11 +117,17 @@
       if (state === 'moved') this.show('You are on the other one', G.el('p', {}, 'This telephone has been picked up in another window.'), this.stack(['Put this one down', () => this.back()]));
       else this.show(on ? them + ' has hung up' : 'They have hung up', G.el('p', {}, 'The evening is kept, at both ends.', l.host ? ` Your number is still ${G.Line.spell(n)}.` : ''), this.stack(l.host ? ['Wait for it to ring', () => this.hall()] : ['Ring again', () => this.ring(n)], ['Hang up', () => { this.hangUp(); this.back(); }]));
     }
+    /* It rings. Once, for whoever is sitting in front of it; if they are looking at something else, until they come, or for as long as anybody lets a telephone ring. */
+    bell(on) {
+      if (this.ringing) { clearTimeout(this.ringing); this.ringing = 0; G.audio.phone(false); if (this.title) document.title = this.title; this.title = ''; this.game.hush(); } if (!on) return;
+      const ring = sec => { G.audio.phone(true); this.ringing = setTimeout(() => this.bell(false), sec * 1000); };
+      if (document.hidden) { this.title = document.title; document.title = 'It’s for you'; G.audio.pause(false); ring(24); } else this.ringing = setTimeout(() => ring(1.1), 150);          // the title opens first, and wants silence
+    }
     /* The evening begins, or begins again. */
-    away() { this.was = null; if (this.shown) this.ui.toggle(false); if (!this.met) this.ui.note(`You are ${NAME[this.game.two.seat]}. ${this.game.two.them} is on the line.${document.body.classList.contains('touching') && innerHeight > innerWidth ? ' Turn this on its side: it’s a wide stage.' : ''}`); this.met = true; this.remember(); this.awake(); }
+    away() { const rung = !this.was && !this.met && this.line && this.line.host; this.was = null; if (this.shown) this.ui.toggle(false); if (!this.met) this.ui.note(`You are ${NAME[this.game.two.seat]}. ${this.game.two.them} is on the line.${document.body.classList.contains('touching') && innerHeight > innerWidth ? ' Turn this on its side: it’s a wide stage.' : ''}`); this.met = true; this.remember(); this.awake(); if (rung) this.bell(true); }
     leave() { this.show('Hang up?', G.el('p', {}, 'The evening is kept, at both ends, for the next time one of you rings.'), this.stack(['Hang up', () => { this.hangUp(); this.ui.toggle(false); }], ['Stay on the line', () => this.ui.main()])); }
     hangUp() { const l = this.line; this.was = null; this.putDown(); if (l) l.close(); if (this.game.two) this.game.alone(); }
-    putDown() { if (this.line && !this.line.over) this.line.close(); this.line = this.two = this.calling = null; this.ui.news(''); if (!this.was) { this.remember(); this.tidy(); } if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } }
+    putDown() { this.bell(false); if (this.line && !this.line.over) this.line.close(); this.line = this.two = this.calling = null; this.ui.news(''); if (!this.was) { this.remember(); this.tidy(); } if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } }
     /* The number goes from the address, or a reload would ring it again. */
     tidy() { if (linked()) history.replaceState(null, '', location.pathname + location.search); }
 

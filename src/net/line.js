@@ -8,6 +8,7 @@
   G.STUN = G.STUN || ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
   const S = globalThis.crypto && crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder(), now = () => performance.now(), LONG = 16000;
   const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const unseen = () => !!globalThis.document && document.hidden;          // then a timer may take a minute
   const text = (v, most) => typeof v === 'string' && v.length > 0 && v.length <= most, whole = v => (Number.isInteger(v) && v >= 0 && v < 1e12 ? v : 0);
 
   /* ---- numbers ---- */
@@ -136,7 +137,7 @@
        If they say so, although we hear them directly, then they do not hear us that way. */
     send(what, x) { if (this.direct.open) this.direct.put(['two', [[what, x]]]); if (this.direct.good && now() - this.deaf > 1500 || !this.peer) return; this.slot.set(what, x); this.flush(); }
     flush() {
-      const t = now(), left = 64 - (t - this.sent); if (!this.slot.size || this.later) return; if (left > 1) { this.later = setTimeout(() => { this.later = 0; this.flush(); }, left); return; }
+      const t = now(), left = 64 - (t - this.sent); if (!this.slot.size || this.later) return; if (left > 1 && !unseen()) { this.later = setTimeout(() => { this.later = 0; this.flush(); }, left); return; }
       const l = [...this.slot], p = this.peer, good = this.ex.best.slice(0, 2); this.slot.clear(); this.sent = t; if (p) this.sealed(p, good.length && t - p.heard < 1500 ? good : null, 'two', l, this.direct.good ? 0 : 1);
     }
     /* Five times a second, whatever happens. */
