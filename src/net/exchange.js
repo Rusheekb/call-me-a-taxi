@@ -23,7 +23,7 @@
     },
   };
 
-  /* One board. It is tried again for as long as anybody wants it, a little more slowly each time. */
+  /* One board. It is tried again for as long as anybody wants it, a little more slowly each time; also if it lets us in, and throws us out again at once. */
   class Board {
     constructor(url, o) { this.url = url; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
     open() {
@@ -38,7 +38,7 @@
       for (let p; b.length > 1; b = p.rest) {
         p = M.first(b); if (p === false) { this.lost(); return; } if (!p) break; const x = p.body; if (p.skip) this.skip = p.skip;
         if (p.type === 2) { if (x[1]) { this.tries = Math.max(this.tries, 4); this.lost(); return; } this.ws.send(M.listen(this.o.hearAt)); }
-        else if (p.type === 9) { if (x[2] > 2) { this.lost(); return; } clearTimeout(this.timer); this.up = true; this.since = now(); this.tries = Math.min(this.tries, 2); this.o.news(); }
+        else if (p.type === 9) { if (x[2] > 2) { this.lost(); return; } clearTimeout(this.timer); this.up = true; this.since = now(); this.o.news(); }
         else if (p.type === 3 && x.length > 2) { let i = 2 + (x[0] << 8 | x[1]); if (p.flags & 6) i += 2; if (i <= x.length) this.o.hear(x.slice(i), this); }
       }
       this.rest = b.slice();
@@ -49,7 +49,7 @@
     }
     put(data) { if (this.up && this.ws.readyState === 1 && this.ws.bufferedAmount < LONG) this.ws.send(M.leave(this.o.speakAt, data)); }
     /* Every second or so; but only once a minute, if the page is out of sight and the browser is saving its strength. So it is not the silence that counts, but a question without an answer. */
-    beat() { if (!this.up) return; const t = now(); if (t - this.since > 10000) this.tries = 0; if (this.pinged > this.seen) { if (t > this.due) this.lost(); } else if (t - this.seen > 20000) this.ask(8000); }
+    beat() { if (!this.up) return; const t = now(); if (t - this.since > 3000) this.tries = t - this.since > 10000 ? 0 : Math.min(this.tries, 2); if (this.pinged > this.seen) { if (t > this.due) this.lost(); } else if (t - this.seen > 20000) this.ask(8000); }
     /* Are you still there? They have this long to say so. */
     ask(ms) { const t = now(); if (!(this.pinged > this.seen)) { this.pinged = t; this.due = t + ms; this.ws.send(M.ping()); } else this.due = Math.min(this.due, t + ms); }
     close() { this.over = true; if (this.up) try { this.ws.send(M.bye()); } catch (e) { /* then not */ } this.lost(); }

@@ -100,7 +100,7 @@
     }
     /* The same in the middle of the evening, if there is anything to say. */
     get news() {
-      const l = this.line, t = this.game.two; if (!l || !t || l.state !== 'quiet') return ''; if (navigator.onLine === false || !l.ex.up.length) return 'This device has lost its connection. The evening waits.';
+      const l = this.line, t = this.game.two; if (!l || !t) return ''; if (l.state === 'copy' || l.state === 'taken') return this.words; if (l.state !== 'quiet') return ''; if (navigator.onLine === false || !l.ex.up.length) return 'This device has lost its connection. The evening waits.';
       return now() - this.since < 15000 ? 'The line has gone quiet. The evening waits.' : l.host ? `${t.them} has gone. The number is still ${G.Line.spell(l.number)}.` : `${t.them} has gone. Ringing them back…`;
     }
     /* And how good the line is, for the menu. */
@@ -126,7 +126,7 @@
       else { this.was = null; this.met = false; t.open({ on: false, turn: 0, far: s.far, hints: s.set.hints, after: o.after, delay }); }
     }
     heard(state) {
-      this.since = now(); if (state === 'copy') this.renew(); if (state !== 'bye' && state !== 'moved' && state !== 'late') { this.say(); return; }
+      this.since = now(); if (state === 'copy') this.renew(); else if (state === 'up') this.tries = 0; if (state !== 'bye' && state !== 'moved' && state !== 'late') { this.say(); return; }
       const g = this.game, l = this.line, on = g.two, them = on ? on.them : 'They', n = l.number, stay = l.host && state === 'bye'; this.was = null; if (state !== 'moved') this.last(l.host, null);
       if (stay) this.partner(true); else this.putDown(); if (on) g.alone(); else if (stay) { this.say(); return; }
       if (state === 'moved') this.show('You are on the other one', G.el('p', {}, 'This telephone has been picked up in another window.'), this.stack(['Put this one down', () => this.back()]));
@@ -154,9 +154,9 @@
     /* A telephone that has gone dark has hung up, as far as the other one can tell. So it stays awake, on the line and while it waits for it to ring; but it does not lie on the table with its light on all night. */
     async awake() { try { if (this.line && (this.game.two || now() - this.began < WAIT) && !document.hidden && navigator.wakeLock && (!this.lock || this.lock.released)) this.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* then they must keep touching it */ } }
     doze() { if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } }
-    /* One of the two copies is old, and nobody can say which. So both look for a newer one, and whoever finds it starts again with that. */
+    /* One of the two copies is old, and nobody can say which. So both look for a newer one, and whoever finds it starts again with that. It can happen in the middle of an evening too, if one of them has reloaded the page. */
     async renew() {
-      if (this.renewing || this.tries > 2 || this.game.d.index > 0 && !this.shown) return; this.renewing = true;
+      if (this.renewing || this.tries > 2 || this.game.d.index > 0 && !this.shown && !this.game.two) return; this.renewing = true;
       const c = await copy('reload'); if (c && c !== this.rules && this.line) {
         try { await Promise.all([location.href.split('#')[0], ...[...document.querySelectorAll('script[src], link[rel=stylesheet]')].map(e => e.src || e.href)].map(u => fetch(u, { cache: 'reload' }))); } catch (e) { /* what there is, then */ }
         this.tries++; this.remember(); location.reload(); return;

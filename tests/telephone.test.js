@@ -21,6 +21,19 @@ test('packets come in pieces, several at once, or as nonsense', () => {
   assert.strictEqual(M.first(Uint8Array.of(0x30, 0xff, 0xff, 0xff, 0xff, 1)), false); const long = M.first(Uint8Array.of(0x30, 0xff, 0xff, 0x7f, 9, 9)); assert.deepStrictEqual([long.type, long.rest.length, long.skip], [0, 0, 2097151 - 2], 'longer than anything we want to read');
 });
 
+/* They say their answer again until they know that it has come, and on a bad line two of them come at once. A real connection takes one, and is offended by the second. */
+test('two answers in one gulp do not spoil the direct way', async () => {
+  let fed = 0; globalThis.RTCPeerConnection = class {
+    constructor() { this.signalingState = 'stable'; this.connectionState = 'new'; this.localDescription = this.remoteDescription = null; this.last = Promise.resolve(); }
+    createDataChannel() { return { readyState: 'connecting', bufferedAmount: 0 }; } close() { this.signalingState = 'closed'; } async createOffer() { return { type: 'offer', sdp: 'o' }; } async setLocalDescription(d) { this.localDescription = d; this.signalingState = 'have-local-offer'; } async addIceCandidate() {}
+    setRemoteDescription(d) { return this.last = this.last.catch(() => {}).then(async () => { await wait(5); if (this.signalingState !== 'have-local-offer') throw new Error('not in ' + this.signalingState); this.signalingState = 'stable'; this.remoteDescription = d; fed++; }); }
+  };
+  try {
+    const d = new L.Direct({ host: true, peer: null, look() {}, tell() {}, took() {} }), sdp = 'v=0\r\na=candidate:1 1 udp 1 10.0.0.1 9 typ host\r\n'; await d.offer(); const pc = d.pc; await Promise.all([1, 2, 3].map(() => d.sdpFrom(1, sdp).catch(() => d.fail()))); assert.strictEqual(d.pc, pc, 'it has begun again'); assert.strictEqual(fed, 1); assert.strictEqual(d.tries, 0);
+    await d.sdpFrom(1, sdp); assert.strictEqual(d.ways.size, 1); d.fail(); await d.offer(); await d.sdpFrom(2, sdp); assert.strictEqual(fed, 2, 'the next time it wants one again'); d.drop();
+  } finally { delete globalThis.RTCPeerConnection; }
+});
+
 /* A line, and everything that it says to the page. It rings the exchange that is open at that moment, and no other. */
 const NUMBERS = new Set();
 const number = () => { let n; do n = L.number(); while (NUMBERS.has(n)); NUMBERS.add(n); return n; };
@@ -69,6 +82,24 @@ test('on the telephone', live, async t => {
     const g2 = await ring([x.url], { number: n, pass }); await until('back in their own seat', () => h.starts.length === 2 && g2.line.state === 'up'); assert.strictEqual(h.starts[1].known, true); g2.line.shut(); h.line.peer.heard -= 50000; await until('nobody has come back, and somebody else may try', () => h.starts.length === 3 && c.line.state === 'up', 9000); assert.strictEqual(h.starts[2].known, false);
     /* and if there is no play yet, it is not worth waiting for */
     play = false; c.line.shut(); h.line.peer.heard -= 9000; const d = await ring([x.url], { number: n }); await until('at once', () => h.starts.length === 4 && d.line.state === 'up', 3000); await over(x, h, d);
+  });
+
+  say('one of them comes back with another copy, in the middle of the evening, and both of them hear of it', async () => {
+    const x = await exchange(0, { slow: 5 }); await Promise.all([false, true].map(async host => {
+      const [h, g, n] = await both([x.url], { on: () => true }); await until('the password', () => g.line.pass); const pass = g.line.pass, gone = host ? h : g, stays = host ? g : h; gone.line.shut(); await wait(100); stays.line.peer.heard -= 9000;
+      const back = await ring([x.url], { number: n, host, pass, rules: 'two' }); await until('whoever has come back is told', () => back.has('copy')); await until('and so is whoever has stayed', () => stays.line.state === 'copy'); back.line.shut(); await wait(100);
+      const again = await ring([x.url], { number: n, host, pass, rules: 'one' }); await until('and with the same copy they go on', () => again.line.state === 'up' && stays.line.state === 'up', 9000); await over([], stays, again);
+    })); await over(x);
+  });
+
+  say('nobody goes on shouting at somebody who has gone to bed', async () => {
+    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url], { on: () => true }); await until('the password', () => g.line.pass); const pass = g.line.pass, talk = setInterval(() => h.line.send('keys', 1), 50), count = async ms => { const was = x.told.notes; await wait(ms); return x.told.notes - was; };
+    g.line.shut(); await wait(100); h.line.peer.heard -= 9000; let c = await count(3000); assert.ok(c > 2 && c < 16, c + ' notes in three seconds'); h.line.hope -= 1300e3; await wait(100); c = await count(3000); assert.ok(c < 4, c + ' notes in three seconds, after twenty minutes');
+    const g2 = await ring([x.url], { number: n, pass }); await until('back again', () => h.starts.length === 2 && g2.line.state === 'up'); g2.heard.length = 0; await wait(500); assert.ok(g2.heard.length > 3, 'and there it is as quick as ever'); clearInterval(talk); await over(x, h, g2);
+  });
+
+  say('a board that lets us in and throws us out again is asked less and less often', async () => {
+    const x = await exchange(0, { rude: true }), y = await exchange(0, { slow: 5 }), h = await ring([x.url, y.url], { number: number(), host: true }), b = h.line.ex.boards[0]; await until('thrown out four times', () => b.tries > 3, 12000); assert.ok(x.told.calls < 7); x.o.rude = false; b.tries = 0; await until('in, and it may stay', () => b.up && performance.now() - b.since > 200, 14000); await over([x, y], h);
   });
 
   say('a page that somebody has forgotten does not ring for ever', async () => {
