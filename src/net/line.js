@@ -176,7 +176,7 @@
       this.look();
     }
     /* The page can be seen again. Nobody knows what has become of the line in the meantime. */
-    wake() { this.hope = Date.now(); if (this.ex) this.ex.wake(); this.direct.next = 0; this.direct.tries = 0; this.rang = -9999; if (this.peer) this.peer.pinged = -9999; }
+    wake() { this.hope = Date.now(); if (this.ex) this.ex.wake(true); this.direct.next = 0; this.direct.tries = 0; this.rang = -9999; if (this.peer) this.peer.pinged = -9999; }
     /* They have hung up, or nothing has been heard of them for hours (late). The host's number is still good, but not for the next few seconds: whoever is here may have had enough, and must have time to say so. The guest has nobody to talk to. */
     gone(why) { this.peer = null; this.callers.clear(); this.direct.drop(); if (this.host) { this.shy = now() + 4000; this.old = ''; this.pass = G.token(24); this.o.news('bye'); this.state = 'bye'; this.look(); } else { this.shut(); this.state = why || 'bye'; this.o.news(this.state); } }
     shut() { this.over = true; clearInterval(this.timer); clearTimeout(this.later); this.direct.drop(); if (this.ex) this.ex.close(); }

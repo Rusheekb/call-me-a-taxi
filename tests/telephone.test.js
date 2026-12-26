@@ -105,6 +105,11 @@ test('on the telephone', live, async t => {
     const g2 = await ring([x.url], { number: n, pass }); await until('back again', () => h.starts.length === 2 && g2.line.state === 'up'); g2.heard.length = 0; await wait(500); assert.ok(g2.heard.length > 3, 'and there it is as quick as ever'); clearInterval(talk); await over(x, h, g2);
   });
 
+  say('when the network is back, nobody waits for what was asked while it was away', async () => {
+    const x = await exchange(0, { slow: 5 }), h = await ring([x.url], { number: number(), host: true }), b = h.line.ex.boards[0]; await until('up', () => b.up); x.o.deaf = true; x.cut(); await until('asking again, and hearing nothing', () => !b.up && b.ws && b.ws.readyState === 1, 6000); await wait(1600); x.o.deaf = false; await wait(200); assert.strictEqual(b.up, false);
+    h.line.wake(); await until('at once', () => b.up, 1000); await over(x, h);
+  });
+
   say('a board that lets us in and throws us out again is asked less and less often', async () => {
     const x = await exchange(0, { rude: true }), y = await exchange(0, { slow: 5 }), h = await ring([x.url, y.url], { number: number(), host: true }), b = h.line.ex.boards[0]; await until('thrown out four times', () => b.tries > 3, 12000); assert.ok(x.told.calls < 7); x.o.rude = false; b.tries = 0; await until('in, and it may stay', () => b.up && performance.now() - b.since > 200, 14000); await over([x, y], h);
   });

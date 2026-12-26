@@ -27,6 +27,7 @@
   class Board {
     constructor(url, o) { this.url = url; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
     open() {
+      const was = this.ws; this.ws = null; if (was) try { was.close(); } catch (e) { /* it never opened */ }
       clearTimeout(this.timer); this.up = false; this.rest = new Uint8Array(0); this.skip = 0; this.seen = now(); this.pinged = -Infinity; let ws;
       try { ws = this.ws = new WebSocket(this.url, 'mqtt'); } catch (e) { this.lost(); return; }
       ws.binaryType = 'arraybuffer'; const ours = f => e => { if (this.ws === ws) f(e); };
@@ -59,15 +60,16 @@
   class Exchange {
     constructor(o) { this.boards = []; const b = Object.assign({}, o, { news: () => { if (this.boards.length) o.news(); } }); this.boards = G.EXCHANGES.map(url => new Board(url, b)); this.last = now(); this.clock = Date.now(); this.timer = setInterval(() => this.beat(), 1000); }
     /* If the last second took five, this device has been asleep. */
-    beat() { const c = Date.now(), slept = c - this.clock > 5000; this.clock = c; if (slept) this.wake(); for (const x of this.boards) x.beat(); if (this.up.length) this.last = now(); }
+    beat() { const c = Date.now(), slept = c - this.clock > 5000; this.clock = c; if (slept) this.wake(true); for (const x of this.boards) x.beat(); if (this.up.length) this.last = now(); }
     get up() { return this.boards.filter(b => b.up); }
     /* Nobody at all, and all of them have been tried. */
     get dead() { return !this.up.length && (this.boards.every(b => b.tries > 1) || now() - this.last > 9000); }
     /* Those that go all the way to the other one and back, the quickest first. */
     get best() { return this.up.filter(b => b.rtt !== null).sort((a, b) => a.rtt - b.rtt); }
     put(data) { for (const b of this.boards) b.put(data); }
-    /* The device has been asleep, and does not know yet that nobody is holding the other end. Or it has gone quiet, and we would like to know whether that is them or us. */
-    wake() { for (const b of this.boards) if (b.over) continue; else if (b.up) b.ask(2500); else if (b.ws === null) { b.tries = 0; clearTimeout(b.timer); b.open(); } }
+    /* The device has been asleep, and does not know yet that nobody is holding the other end. Or it has gone quiet, and we would like to know whether that is them or us.
+       fresh: something has just changed for the better, so whoever is still waiting for an answer from before had better ask again. */
+    wake(fresh) { for (const b of this.boards) if (b.over) continue; else if (b.up) b.ask(2500); else if (b.ws === null || fresh && now() - b.seen > 1500) { b.tries = 0; b.open(); } }
     close() { clearInterval(this.timer); for (const b of this.boards) b.close(); }
   }
 
