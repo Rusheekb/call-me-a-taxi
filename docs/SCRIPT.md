@@ -29,7 +29,7 @@ Then, one line at a time, over the engaged tone:
 - *Neither of them got through.*
 - *So they both turned up.*
 
-House lights. An overture that is mostly tuning up. (With a saved evening, after the beeps: GO ON, or FROM THE TOP.)
+House lights. An overture that is mostly tuning up. (With a saved evening, after the beeps: GO ON, or FROM THE TOP. On two devices it may be only one of them who has one, and then the other one reads: *Gus has kept the place, so Gus picks.*)
 
 ---
 

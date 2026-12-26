@@ -38,16 +38,18 @@ There is no way to play it alone. It takes about an hour, in eight short acts wi
 <img src="docs/pictures/edie.jpg" width="49%" alt="The stage as it is on Edie’s device: Gus is a taxi, half way up a ramp. It says “You call” over her word card, and “you” at her feet"> <img src="docs/pictures/gus.jpg" width="49%" alt="The same moment on Gus’s device: it says “Edie calls” over her card, and “you” under the taxi">
 
 1. Both of you open the page.
-2. One of you presses **Or ring one up, on another device** and then **Get a number**. Read the number out, or send the link under it. On a computer you can go and look at something else in the meantime: it rings.
+2. One of you presses **Or ring one up, on another device** and then **Get a number**. Send the link under it, or read the number out. On a computer you can go and look at something else in the meantime: it rings.
 3. The other one opens the link, or presses **Ring a number** and types it in.
+4. Pick up, both of you. That is CALL, and nothing happens to anybody before they have done it.
 
-Now you are both in the same evening, each at your own end. Whoever got the number is Edie and whoever rang is Gus, until you choose "Change parts" in the menu. All the keys in the table are yours, or a gamepad, or the touch buttons. (Turn a phone on its side.)
+Now you are in the same evening, each at your own end. Whoever got the number is Edie and whoever rang is Gus, until you choose "Change parts" in the menu. All the keys in the table are yours, or a gamepad, or the touch buttons. (Turn a phone on its side.)
 
 - **It does not carry voices.** Ring each other up on a real telephone as well. Most of the game is saying "Now!" and "Let GO", and it is not much fun without hearing the other one laugh.
-- **If the line goes, the evening waits,** and goes on when you are both back. Either of you can reload the page. If one of you hangs up, the evening is kept at both ends for next time, and the number stays the same.
+- **If the line goes, the evening waits,** and goes on when you are both back. Either of you can reload the page, or close it by mistake and ring the same number again. It also waits while either page is out of sight. (To try it by yourself, put two windows side by side. Two tabs will not do.)
+- **If one of you hangs up, the evening is kept** at both ends, and the number stays the same. Next time, once you have both picked up, whoever has kept the place can choose GO ON.
 - **On a long line, keys count a little late,** by the same amount at both ends. The menu tells you if it is worth knowing.
-- **What travels.** The page has no server of its own. Your two devices meet at public message boards that belong to other people (EMQX, HiveMQ, Eclipse and Mosquitto), at an address made out of the number, and agree on a key there. After that, whoever runs a board can see that two devices are talking, and from which internet addresses, but not what they say. All they say is which keys you press and what you write on the cards. Then they try to reach each other directly, as in a video call, and from then on each device knows the other's internet address. (To find its own, each asks a server of Google's or Cloudflare's.) Where a network forbids that, everything goes round by the boards, which is slower.
-- **A number is only a number.** Whoever has it can ring it while you are waiting, so give it to one person.
+- **What travels.** The page has no server of its own. Your two devices meet at public message boards that belong to other people (EMQX, HiveMQ, Eclipse and Mosquitto), at an address made out of the number, and agree on a key there. After that, whoever runs a board can see that two devices are talking, and from which internet addresses, but not what they say. All they say is which keys you press, what you write on the cards and, if one of you chooses GO ON, the evening that was kept. Then they try to reach each other directly, as in a video call, and from then on each device knows the other's internet address. (To find its own, each asks a server of Google's or Cloudflare's.) Where a network forbids that, everything goes round by the boards, which is slower.
+- **The link is more private than the number.** A number that is short enough to say aloud is not much of a secret. Whoever has it can ring while you are waiting. And there are only eight million of them: somebody who knew how could have a good computer try them all, find out which are in use, and answer in the place of one of you. The link has a longer secret in it as well, and whoever opens it will talk to nobody who has not got that. Give either of them to one person only. If it has got about, choose "Another number".
 - **The boards are free and promise nothing.** The page uses several at once. You can [run one of your own](docs/BUILDING.md#on-two-devices).
 
 ### Either way
@@ -115,6 +117,7 @@ Measures the sound of a scene: how loud, how crowded, and whether anybody can he
 - **No two people have played it yet.** Pretend players have played it thousands of times, but they do not laugh, argue or get lost. How long it takes, how hard it is and when the hints come are judgements, drawn from the research, not from watching anybody.
 - **Nobody has listened to it.** The band, the voices and the noises are all made by the program, and have been measured but not heard.
 - **It has not been on a Mac, on Windows or on a real tablet.** The whole evening has been played by machine in Chromium 159, Firefox 162 and WebKitGTK 2.52 (Safari's engine), on Linux, and came out the same in all three.
+- **Nobody has rung anybody up on it.** The telephone has been tried by machine, between browsers on one computer: directly, round by an exchange, and over lines that were made to be bad. The exchange was its own, or the same programs that the public boards run. The public boards themselves could not be reached from where it was made, and it has not been between two houses, or on a phone.
 
 ## Made with
 

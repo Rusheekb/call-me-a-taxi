@@ -1,7 +1,7 @@
 /* line.js: a telephone number, and the line between the two who know it.
    The number is short enough to be said aloud, so it is not much of a secret: it only brings the two of them to the same place.
    There each of them makes a fresh key, and from then on nobody else who looks at that board can read a word of it.
-   Somebody with a few days to spare could work out which number an address belongs to, and then answer in the place of one of them.
+   There are eight million numbers, and a good computer can try them all: then somebody knows which number an address belongs to, and could answer in the place of one of them.
    So the link, which nobody has to say aloud, has a longer word in it as well; and whoever has that listens to nobody who has not.
    Then they try to reach each other directly (WebRTC). Where that is not allowed they go on through the exchange, which is slower. */
 (function (G) {
@@ -23,7 +23,7 @@
   /* ---- keys ---- */
   const lock = bits => S.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']), digest = async s => b64(await S.digest('SHA-256', enc.encode(s)));
   const out = (root, salt, what, n) => S.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(salt), info: enc.encode(what) }, root, n);
-  /* From the number: where to meet, and the key to that door; and another key, if there is a word. It takes a tenth of a second, and trying all of them takes days. */
+  /* From the number: where to meet, and the key to that door; and another key, if there is a word. It takes a tenth of a second, so that trying all of them at least takes a while. */
   async function place(n, word) {
     const base = await S.importKey('raw', enc.encode(n), 'PBKDF2', false, ['deriveBits']), root = await S.importKey('raw', await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('two telephones, one line'), iterations: 200000 }, base, 256), 'HKDF', false, ['deriveBits']);
     return { at: hex(await out(root, 'number', 'where', 128)), key: await lock(await out(root, 'number', 'door', 256)), own: word ? await lock(await out(root, 'number', 'door ' + word, 256)) : null };
