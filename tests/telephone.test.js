@@ -2,7 +2,7 @@
    There is no direct way in Node, so everything here goes round by an exchange of our own (tools/exchange.js), and in real time.
    Two real windows with a direct line between them are the business of tools/telephone.js. */
 'use strict';
-const test = require('node:test'), assert = require('node:assert'), load = require('./load'), exchange = require('../tools/exchange');
+const test = require('node:test'), assert = require('node:assert'), load = require('./load'), OPEN = [], exchange = async (...o) => { const x = await require('../tools/exchange')(...o); OPEN.push(x); return x; };
 const G = load('core/util', 'net/exchange', 'net/line'), L = G.Line, M = G.Exchange.M, bytes = s => Uint8Array.from(Buffer.from(s)), join = G.Exchange.join;
 const wait = ms => new Promise(r => setTimeout(r, ms)), live = { concurrency: true, skip: typeof WebSocket !== 'function' && 'this needs Node 22 or later, which has web sockets' };
 const until = async (what, f, ms) => { const end = Date.now() + (ms || 6000); while (!f()) { if (Date.now() > end) assert.fail('never: ' + what); await wait(10); } };
@@ -23,10 +23,10 @@ test('packets come in pieces, several at once, or as nonsense', () => {
 /* A line, and everything that it says to the page. It rings the exchange that is open at that moment, and no other. */
 const NUMBERS = new Set();
 const number = () => { let n; do n = L.number(); while (NUMBERS.has(n)); NUMBERS.add(n); return n; };
-function phone(urls, o) { const p = { news: [], heard: [], starts: [], kept: 0 }; G.EXCHANGES = urls; p.line = new L(Object.assign({ rules: 'one', news: s => p.news.push(s), hear: (w, x) => p.heard.push([w, x]), start: x => p.starts.push(x), keep: () => p.kept++ }, o)); p.has = s => p.news.includes(s); return p; }
+function phone(urls, o) { const p = { news: [], heard: [], starts: [], kept: 0 }; G.EXCHANGES = urls; p.line = new L(Object.assign({ rules: 'one', news: s => p.news.push(s), hear: (w, x) => p.heard.push([w, x]), start: x => p.starts.push(x), keep: () => p.kept++ }, o)); p.has = s => p.news.includes(s); OPEN.push({ close: () => p.line.shut() }); return p; }
 /* EXCHANGES is read a little later than the line is made, so nobody else may change it in the meantime. */
 let turn = Promise.resolve(); const ring = (urls, o) => (turn = turn.then(async () => { const p = phone(urls, o); await p.line.ready; return p; }));
-const both = async (urls, a, b) => { const n = number(), h = await ring(urls, Object.assign({ number: n, host: true }, a)), g = await ring(urls, Object.assign({ number: n }, b)); await until('both of them on the line', () => h.starts.length && g.line.state === 'up' && h.line.state === 'up'); return [h, g, n]; };
+const both = async (urls, a, b, ms) => { const n = number(), h = await ring(urls, Object.assign({ number: n, host: true }, a)), g = await ring(urls, Object.assign({ number: n }, b)); await until('both of them on the line', () => h.starts.length && g.line.state === 'up' && h.line.state === 'up', ms); return [h, g, n]; };
 const over = async (x, ...l) => { for (const p of l) if (p) p.line.close(); await wait(300); for (const e of [].concat(x)) await e.close(); };
 
 test('on the telephone', live, async t => {
@@ -69,7 +69,8 @@ test('on the telephone', live, async t => {
   });
 
   say('one exchange is deaf, one is full, one is not there at all, and one loses every third note: they meet all the same', async () => {
-    const good = await exchange(0, { slow: 20, lose: 0.33 }), deaf = await exchange(0, { deaf: true }), full = await exchange(0, { full: true }), [h, g] = await both(['ws://localhost:1', deaf.url, full.url, good.url]); assert.deepStrictEqual(h.line.ex.up.map(b => b.url), [good.url]);
+    const good = await exchange(0, { slow: 20, lose: 0.33 }), deaf = await exchange(0, { deaf: true }), full = await exchange(0, { full: true }), [h, g] = await both(['ws://localhost:1', deaf.url, full.url, good.url], {}, {}, 25000);          // it is a matter of luck how long that takes
+    assert.deepStrictEqual(h.line.ex.up.map(b => b.url), [good.url]);
     for (let i = 0; i < 20; i++) { h.line.send('keys', i); g.line.send('keys', i); await wait(70); } assert.ok(g.heard.length > 6 && h.heard.length > 6); await over([good, deaf, full], h, g);
   });
 
@@ -103,3 +104,6 @@ test('a page out of sight has hardly a clock, and can be rung up all the same', 
     x.o.deaf = true; later(61000); assert.ok(b.up); later(21000); assert.ok(!b.up, 'it was asked, and has not answered');
   } finally { globalThis.document = was; await over(x, h, g); }
 });
+
+/* Whatever a test that failed has left open. */
+test.after(() => { for (const x of OPEN.reverse()) x.close(); });

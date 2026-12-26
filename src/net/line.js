@@ -24,7 +24,7 @@
   /* From the number: where to meet, and the key to that door. It takes a tenth of a second, and trying all of them takes days. */
   async function place(n) {
     const base = await S.importKey('raw', enc.encode(n), 'PBKDF2', false, ['deriveBits']), root = await S.importKey('raw', await S.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('two telephones, one line'), iterations: 200000 }, base, 256), 'HKDF', false, ['deriveBits']);
-    return { at: hex(await out(root, '', 'where', 128)), key: await lock(await out(root, '', 'door', 256)) };
+    return { at: hex(await out(root, 'number', 'where', 128)), key: await lock(await out(root, 'number', 'door', 256)) };
   }
   /* A sealed note: who it is from and which key it needs, and then nothing that anybody else can read. */
   async function seal(key, from, x) { const iv = crypto.getRandomValues(new Uint8Array(12)), head = Uint8Array.of(from); return G.Exchange.join(head, iv, new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv, additionalData: head }, key, enc.encode(JSON.stringify(x))))); }
