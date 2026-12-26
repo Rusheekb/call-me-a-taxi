@@ -89,7 +89,7 @@
       const s = this.s; let n = 0, put = false; this.acc += gap * s.rate; this.idle = this.still ? this.idle + gap : 0;
       while (this.acc >= TICK && n < 4) {
         if (!s.ready) { s.late(gap / TICK); this.dry += gap; this.acc = TICK; break; }
-        this.acc -= TICK; n++; this.dry = 0; this.tick(s.take()); while (s.want > 0) { s.fill(this.keys()); put = true; }
+        this.acc -= TICK; n++; this.dry = 0; this.tick(s.take()); while (s.want > 0) { s.fill(this.keys()); put = true; } if (this.game.two !== this) return;          // that key was "hang up", on a gamepad
       }
       if (n === 4) this.acc = 0; if (put || this.now() - this.sent > 60) this.post();
       if (s.wrong) { s.wrong = 0; this.differ(); }
@@ -113,7 +113,7 @@
       else if (what === 'me') { if (Array.isArray(x)) { if (LINGER.includes(x[0])) this.help.linger[who] = x[0]; if (whole(x[1], G.SCENES.length - 1)) this.far = Math.max(this.far, x[1]); if (whole(x[2], G.SCENES.length - 1)) this.kept[who] = x[2]; g.apply(); } }
       else if (what === 'wrote') { const c = this.card; if (c && c.by === (who ^ this.turn) && typeof x === 'string' && x.trim()) { this.card = null; g.wrote(); c.done(x.trim().slice(0, c.max)); } }
       else if (what === 'hints') { if (HINTS.includes(x) && x !== this.help.hints) { this.help.hints = x; g.apply(); g.told(what, theirs, x); } }
-      else if (what === 'swap') { if (whole(x, 1) && x !== this.turn) { this.turn = x; if (this.card) { this.card.by ^= 1; g.passed(); } g.apply(); g.told(what, theirs); } }          // whoever has the pencil keeps it
+      else if (what === 'swap') { if (whole(x, 1) && x !== this.turn) { this.turn = x; const c = this.card; g.apply(); if (c) { g.wrote(); this.write(c.o); } g.told(what, theirs); } }          // a card is for a part, and so is what is written on it: whoever has that part now gets the card
       else if (what === 'go') { if (whole(x, this.far) && x > 0) { g.obey(what, x); g.told(what, theirs); } }
       else if (what === 'ask') { if (g.d.index > 0) { g.obey(what); g.told(what, theirs); } }
       else if (what === 'again' || what === 'skip') { if (g.d.index > 0 && x === g.d.index) { g.obey(what); g.told(what, theirs); } }          // that scene, and not whichever comes after it
@@ -123,7 +123,7 @@
     /* A scene that somebody has jumped to begins with the scenery up at both ends, or it does not begin. */
     curtain(on) { this.goes++; this.hold = [on, on]; }
     /* Somebody is to write a few words. Only one of us gets the card. */
-    write(o) { const by = o.shut ? 1 - WHO.indexOf(o.shut) : WHO.indexOf(o.by || 'gus'); this.card = { by, max: o.max || 24, done: o.done }; this.game.card(o, by === this.seat, v => this.say('wrote', v)); }
+    write(o) { const by = o.shut ? 1 - WHO.indexOf(o.shut) : WHO.indexOf(o.by || 'gus'); this.card = { by, max: o.max || 24, done: o.done, o }; this.game.card(o, by === this.seat, v => this.say('wrote', v)); }
     /* By parts, and not by persons. */
     get linger() { const l = this.help.linger, by = this.parts; by[this.turn] = l[0]; by[1 - this.turn] = l[1]; return by; }
     /* Where each of them has kept an evening, if they have. That much is said at once; the rest only when it is brought. */

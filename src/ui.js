@@ -160,7 +160,7 @@
     joined() { if (G.lobby) G.lobby.away(); }
     /* On a card that somebody else is writing on. */
     wait(o) {
-      const box = document.getElementById('write'), them = this.game.two.them; this.waiting = o;
+      const box = document.getElementById('write'), them = this.game.two.them; this.waiting = true;
       box.replaceChildren(el('p', { class: 'ask' }, o.shut ? `${them} is writing something down.` : o.ask), el('p', { class: 'dim' }, o.shut ? 'It isn’t for you. Not yet.' : `${them} has the pencil. If you have a better idea, say so.`)); box.hidden = false;
     }
     /* A line of writing, for the cards that ask for one. Returns nothing: calls back with the text. */

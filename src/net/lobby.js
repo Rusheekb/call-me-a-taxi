@@ -77,6 +77,8 @@
     /* Somebody has sent them a link. */
     called() {
       const n = linked(), link = location.hash; if (!n || this.line && this.line.number === n) return; if (!this.able) { this.none(); return; }
+      /* They have sent the link to somebody, and come back here by it. Or they have opened it in another window, to see what it is like at the other end. */
+      if (n === G.Line.read(this.phone.mine || '')) { this.show('That’s your own number', G.el('p', {}, `You have given ${G.Line.spell(n)} to somebody, and they are going to ring it. You can wait for that here. Or, if you are trying out both ends by yourself, ring it from this window, with the other one beside it.`), this.stack(['Wait for it to ring', () => this.wait()], ['Ring it from here', () => this.ring(n, link)], ['Not now', () => { this.tidy(); this.ui.toggle(false); }])); return; }
       this.show('It’s for you', G.el('p', {}, `The telephone is ringing. Somebody at ${G.Line.spell(n)} would like you to be in a play with them. It takes two people, and about an hour.`), this.stack(['Answer it', () => this.ring(n, link)], ['Let it ring', () => { this.tidy(); this.ui.toggle(false); }]));
     }
     /* Waiting, at one end or the other. */

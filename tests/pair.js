@@ -20,7 +20,7 @@ class Device {
   frame(now) {
     if (this.was === null) this.was = now; const gap = Math.min(100, now - this.was) * this.clock, g = this.g; this.was = now; if (this.asleep || !g.two) return;
     g.view.busy = this.slow > 0; if (this.slow > 0) this.slow--; if (g.hold && !g.view.busy) { g.hold = false; g.two.say('up', g.two.goes); }
-    g.two.run(gap); this.said = g.two.news;
+    const t = g.two; t.run(gap); if (g.two === t) this.said = t.news;
   }
 }
 

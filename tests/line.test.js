@@ -82,9 +82,9 @@ test('if both of them have an evening, whoever presses first has brought theirs'
   const p = titled({ a: { saved: Object.assign(own(), { line: kept('3.1') }) }, b: { saved: Object.assign(own(), { line: kept('5.2') }) } }); assert.deepStrictEqual(p.a.g.d.title.pick.by, { edie: G.sceneAt('3.1'), gus: G.sceneAt('5.2') });
   p.b.keys = () => (Math.floor(p.now / 200) % 2 ? C : 0); p.run(3000); in_(p, '5.2'); still(p);
 });
-test('an evening from the last call is not forgotten because somebody has picked up both telephones by themselves in the meantime', () => {
+test('whatever has been played on one device since the last call, the evening from that call is the one that goes on, and is not written over', () => {
   const at = (line, evening) => { const p = titled({ a: { saved: Object.assign(own(), { line: line && Object.assign(kept(line[0]), { when: line[1] }), evening: evening && Object.assign(kept(evening[0]), { when: evening[1] }) }) } }); return p.a.g.d.title.pick && G.SCENES[p.a.g.d.title.pick.by.edie].id; };
-  assert.strictEqual(at(['5.1', 5], ['1.1', 9]), '5.1'); assert.strictEqual(at(['5.1', 5], ['2.2', 9]), '5.1'); assert.strictEqual(at(['2.2', 5], ['5.1', 9]), '5.1', 'they have gone on together, on one device'); assert.strictEqual(at(['2.2', 9], ['5.1', 5]), '2.2'); assert.strictEqual(at(null, ['5.1', 5]), '5.1'); assert.strictEqual(at(['5.1', 5], null), '5.1'); assert.strictEqual(at(null, ['1.1', 9]), null);
+  assert.strictEqual(at(['5.1', 5], ['1.1', 9]), '5.1'); assert.strictEqual(at(['5.1', 5], ['2.2', 9]), '5.1'); assert.strictEqual(at(['2.2', 5], ['5.1', 9]), '2.2', 'she has got further with her mother'); assert.strictEqual(at(['2.2', 9], ['5.1', 5]), '2.2'); assert.strictEqual(at(null, ['5.1', 5]), '5.1'); assert.strictEqual(at(['5.1', 5], null), '5.1'); assert.strictEqual(at(null, ['1.1', 9]), null);
 });
 test('a thousand orders at once are one order', () => {
   const p = pair('2.3'); p.b.line.say('me', [0, 40]); p.run(300); let n = 0; const go = p.a.g.go; p.a.g.go = function (i) { n++; go.call(this, i); }; const s = () => p.b.line.s, all = () => { for (let i = 0; i < 9 && s().said.length < 38; i++) s().said.push([s().mineTo, 'go', 1 + i]); }; let sent = 0; for (let k = 0; k < 60; k++) { const was = s().said.length; all(); sent += s().said.length - was; p.run(50); } assert.ok(sent > 100 && n >= 2 && n <= 8, `${n} scenes in three seconds, out of ${sent}`); p.run(3000); still(p);
@@ -152,14 +152,17 @@ test('only one of them gets the card for writing, and the other one cannot write
   press(p.a, 'skip'); p.run(1000); assert.strictEqual(p.a.desk, null); assert.strictEqual(p.b.desk, null); in_(p, '3.1'); const m = p.a.plays; p.run(500); assert.ok(p.a.plays > m); still(p);
 });
 
-test('they change parts while one of them is writing, and that one keeps the pencil', () => {
+test('they change parts while one of them is writing: the card goes to whoever has that part now, and each of them writes one', () => {
   for (const other of ['a', 'b']) {
     const p = pair('w2'), cross = d => () => { const w = d.g.d.world, q = w.players[d.line.seat], m = d.g.d.marksAt; if (!m) return d.plays % 40 < 3 ? C : 0; const far = Math.abs(m[q.id].x - q.cx); return far > 70 || far > 12 && d.plays % 24 < 2 ? K.toward(q, m[q.id].x, 5) : 0; }; p.a.keys = cross(p.a); p.b.keys = cross(p.b);
-    for (const name of ['edie', 'gus']) {
-      assert.ok(p.run(90000, q => q.a.desk && q.b.desk), 'no card'); const w = p.a.desk.done ? p.a : p.b, seat = w.line.seat; press(p[other], 'swap'); p.run(1200); assert.strictEqual(w.line.seat, 1 - seat); assert.ok(w.desk && w.desk.done, 'the pencil has gone'); assert.ok(p.a.line.card && p.b.line.card);
-      const n = p.a.plays, d = w.desk; w.desk = null; d.done('GRAVY'); p.run(1500); assert.ok(p.a.plays > n + 30, 'it stands still'); assert.deepStrictEqual([p.a.g.d.names[name], p.b.g.d.names[name]], ['GRAVY', 'GRAVY']); press(p[other], 'swap'); p.run(600);
-    } still(p);
+    const card = seat => { assert.ok(p.run(90000, q => q.a.desk && q.b.desk), 'no card'); const l = [p.a, p.b], w = l.find(d => d.desk.done), o = l.find(d => d.desk.waiting); assert.ok(w && o, 'one of them writes, and the other one waits'); assert.strictEqual(w.line.seat, seat); return [w, o]; }, names = who => [p.a, p.b].map(d => d.g.d.names[who]);
+    const [first, second] = card(0), late = first.desk; press(p[other], 'swap'); p.run(1200); const [w, o] = card(0); assert.strictEqual(w, second); assert.strictEqual(o, first);
+    late.done('TOO LATE'); p.run(600); assert.strictEqual(card(0)[0], second, 'somebody has written on it who has not got it'); const d = w.desk; w.desk = null; d.done('GRAVY'); p.run(600); assert.deepStrictEqual(names('edie'), ['GRAVY', 'GRAVY']);
+    assert.strictEqual(card(1)[0], first, 'nobody writes both of them'); const n = p.a.plays, e = first.desk; first.desk = null; e.done('CHIEF'); p.run(1500); assert.ok(p.a.plays > n + 30, 'it stands still'); assert.deepStrictEqual(names('gus'), ['CHIEF', 'CHIEF']); still(p);
   }
+});
+test('somebody hangs up with a gamepad, in the middle of a tick, and that was the last tick', () => {
+  const p = pair('2.3'), g = p.a.g, line = p.a.line; let n = 0, begun = 0; p.a.keys = () => { p.a.keys = null; g.two = null; n = p.a.plays; g.begun = () => { begun++; }; line.s.wrong = 1; return C; }; p.a.hz = 15; p.run(2000); assert.ok(n > 0); assert.strictEqual(p.a.plays, n); assert.strictEqual(begun, 0, 'it has begun again, with nobody'); assert.strictEqual(g.two, null);
 });
 
 /* ---- accidents ---- */

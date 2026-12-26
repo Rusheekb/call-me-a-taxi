@@ -38,7 +38,7 @@
     get evening() { return this.two ? this.two.evening : this.saved.evening; }
     set evening(e) { if (e) e = Object.assign(copy(e), { when: Date.now() }); if (this.two) this.two.evening = this.saved.line = e; else this.saved.evening = e; }
     /* What this device has to go on with, and where that is. On two devices either of them may have something, and only they can bring it: see `bring` in net/two.js. */
-    get book() { const { line, evening } = this.saved, when = e => (e && e.when) || 0, at = e => (e ? G.sceneAt(e.scene) : -1); return this.two && line && !(when(evening) > when(line) && at(evening) > at(line)) ? line : evening; }          // the one from the last call, unless they have got further than that since, on one device
+    get book() { const { line, evening } = this.saved; return this.two && line || evening; }          // on two devices, the one from the last call. Whatever has been played on this one since then may have been with somebody else, and must not be written over that
     get place() { const e = this.book; return e ? Math.max(0, G.sceneAt(e.scene)) : 0; }
     get places() { const n = this.place; return this.two ? this.two.places : { edie: n, gus: n }; }
     goOn(who) { const t = this.two; if (!t) this.resume(); else if (t.seat === (who === 'gus' ? 1 : 0)) t.say('bring', copy(this.book)); }
@@ -61,12 +61,10 @@
     get far() { return this.saved.far || 0; }
     get linger() { return this.saved.set.own.linger; }
     get busy() { return !!this.view.busy; }
-    keys(seat) { return G.input.alone(this.d.world, seat, this.two.s.delay); }
+    keys(seat) { return this.two ? G.input.alone(this.d.world, seat, this.two.s.delay) : 0; }
     begun(on) { const t = this.two; this.d = new G.Director({ help: {} }); this.d.game = this; this.ui.joined(); this.paused = this.ui.open; if (t.evening) this.d.restore(copy(t.evening)); this.d.keep = this.d.world; this.apply(); if (on) this.resume(); else this.go(0); }
     card(o, mine, done) { if (mine) this.ui.write(Object.assign({}, o, { done })); else this.ui.wait(o); }
     wrote() { this.ui.unwrite(); }
-    /* The same card, and the same person has it; but they have changed parts. */
-    passed() { if (this.ui.waiting) this.ui.wait(this.ui.waiting); }
     told(what, theirs, x) { this.ui.told(what, theirs, x); }
     /* Hung up. Whatever this device had of its own is still there. */
     alone() { this.unwrite(); this.two = null; this.ui.news(''); this.d = new G.Director({ help: {} }); this.d.game = this; if (this.saved.evening) this.d.restore(copy(this.saved.evening)); this.d.keep = this.d.world; this.apply(); this.save(); this.go(0); }
@@ -140,8 +138,8 @@
       if (this.hold && d.def.bare) v.blank(); else v.draw(d, this.paused ? 1 : this.acc / TICK, this.paused ? 0 : gap / TICK);
     }
     /* The same, on two devices. */
-    double(gap) {
-      const t = this.two, v = this.view, p = this.d.title && this.d.title.pick; t.run(gap); if (t.dry > 0) G.input.readPads(false); this.hush(); this.ui.choice(!!p && p.by[['edie', 'gus'][t.seat]] > 1); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(G.lobby && G.lobby.news || t.news);
+    double(gap) {          // in the middle of it somebody may hang up, with a gamepad
+      const t = this.two, v = this.view, p = this.d.title && this.d.title.pick; t.run(gap); if (t.dry > 0) G.input.readPads(false); if (this.two !== t) return; this.hush(); this.ui.choice(!!p && p.by[['edie', 'gus'][t.seat]] > 1); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(G.lobby && G.lobby.news || t.news);
       if (this.hold && this.d.def.bare) v.blank(); else v.draw(this.d, stop ? 1 : t.acc / TICK, stop ? 0 : gap / TICK);
     }
     tick() { const [a, b] = G.input.read(this.d.world); this.play(a, b, this.view.busy); }
