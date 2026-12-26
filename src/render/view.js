@@ -366,7 +366,7 @@
     /* One person at each end may well wonder which of the two they are. For the first seconds of a scene it says so, at their feet. */
     you(d) {
       const seat = G.input.solo, k = this.mine; if (seat === null) return; if (!k || k.w !== d.world || k.seat !== seat) { this.mine = { w: d.world, seat, t: 0 }; return; }
-      const p = d.world.players[seat]; if (p.away || p.unseen || d.sheet || d.change || d.curtain < 0.9 || k.t > 270) return; k.t += this.dt;
+      const p = d.world.players[seat]; if (p.away || p.unseen || d.def.bare || d.sheet || d.change || d.curtain < 0.9 || k.t > 270) return; k.t += this.dt;
       const c = this.c, g = this.pos(p), q = this.seenAt(g.x, g.y), y = Math.min(q.y + 5, (this.near ? 520 : S.floor + 34)), x = clamp(q.x, S.x + 24, S.r - 24); c.save(); c.globalAlpha = clamp(k.t / 14, 0, 1) * clamp((270 - k.t) / 40, 0, 1);
       c.beginPath(); c.moveTo(x, y); c.lineTo(x + 6, y + 7); c.lineTo(x + 20, y + 7); c.lineTo(x + 20, y + 25); c.lineTo(x - 20, y + 25); c.lineTo(x - 20, y + 7); c.lineTo(x - 6, y + 7); c.closePath(); c.fillStyle = PAL[seat ? 'mist' : 'straw']; c.fill(); c.lineWidth = 1.4; c.strokeStyle = PAL.ink; c.stroke();
       c.font = G.font(13, 'fat'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = PAL.ink; c.fillText('you', x, y + 15.5); c.restore();

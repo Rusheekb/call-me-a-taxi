@@ -139,7 +139,7 @@
 
     /* ---- the other one, at the other end ---- */
     /* Under the two telephones, before anything has begun: there may be only one person here. */
-    foot(on) { const f = document.getElementById('foot'); if (f.hidden === on) f.hidden = !on; }
+    foot(on) { const f = document.getElementById('foot'); if (f.hidden === on) f.hidden = !on; document.body.classList.toggle('front', this.game.d.index === 0); }          // front: still in front of the curtain
     /* A strip at the top of the picture. news: for as long as it is true. note: for a few seconds. */
     news(text) { if (text === this.fresh) return; this.fresh = text; this.strip(); }
     note(text) { this.noted = text; clearTimeout(this.noteT); this.noteT = setTimeout(() => { this.noted = ''; this.strip(); }, 4500); this.strip(); }
