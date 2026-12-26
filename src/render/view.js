@@ -128,7 +128,7 @@
       put(c, keep('cue/hood', () => bake(-34, -22, 68, 26, k => { k.shape('M-31 3Q-31 -19 0 -20Q31 -19 31 3Z', { tint: 'umber', tone: 'round', gap: 2, hw: 1, w: 1.6 }); k.shape('M-22 3Q-22 -11 0 -12Q22 -11 22 3Z', { tint: 'ink', w: 1 }); }, { card: 0, seed: 86 })), 480, S.floor + 36);       // the prompt box
       this.colour(d);
       this.missCue(d);
-      if (!d.change) { this.words(d); this.prompts(d); }
+      if (!d.change) { this.words(d); this.you(d); this.prompts(d); }
       for (const f of this.fx) if (f.kind === 'beeps') this.beeps(f);
       if (d.def.after) d.def.after(this, d);
       this.fades(d);
@@ -142,7 +142,7 @@
       if (!to || !n || this.nearOf !== d.world) { this.near = to ? { k: to.k, x: to.x, y: to.y } : null; this.nearOf = d.world; } else { const q = 1 - Math.pow(0.95, dt); for (const f of ['k', 'x', 'y']) n[f] += (to[f] - n[f]) * q; }
       c.save(); if (this.near) { c.translate(S.W / 2, S.H / 2); c.scale(this.near.k, this.near.k); c.translate(-this.near.x, -this.near.y); } def.draw(this, d, dt); c.restore();
       if (def.glass) def.glass(this, d);
-      this.words(d); this.prompts(d); if (d.sheet && G.SHEETS[d.sheet.kind]) this.sheet(d);
+      this.words(d); this.you(d); this.prompts(d); if (d.sheet && G.SHEETS[d.sheet.kind]) this.sheet(d);
       for (const f of this.fx) if (f.kind === 'beeps') this.beeps(f);
       if (def.after) def.after(this, d); this.fades(d);
     }
@@ -362,6 +362,14 @@
         used.push({ x: bx, y: by, w: bw, h: bh }); hung.push([by, n, x, y, up, side, mouth, gap]);
       }
       this.boxes = hung.sort((p, q) => p[0] - q[0]).map(([, n, ...at]) => Object.assign(G.props.balloon(this, n, ...at), { who: n.who }));      // the high ones first, so that their tails go behind the rest
+    }
+    /* One person at each end may well wonder which of the two they are. For the first seconds of a scene it says so, at their feet. */
+    you(d) {
+      const seat = G.input.solo, k = this.mine; if (seat === null) return; if (!k || k.w !== d.world || k.seat !== seat) { this.mine = { w: d.world, seat, t: 0 }; return; }
+      const p = d.world.players[seat]; if (p.away || p.unseen || d.sheet || d.change || d.curtain < 0.9 || k.t > 270) return; k.t += this.dt;
+      const c = this.c, g = this.pos(p), q = this.seenAt(g.x, g.y), y = Math.min(q.y + 5, (this.near ? 520 : S.floor + 34)), x = clamp(q.x, S.x + 24, S.r - 24); c.save(); c.globalAlpha = clamp(k.t / 14, 0, 1) * clamp((270 - k.t) / 40, 0, 1);
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + 6, y + 7); c.lineTo(x + 20, y + 7); c.lineTo(x + 20, y + 25); c.lineTo(x - 20, y + 25); c.lineTo(x - 20, y + 7); c.lineTo(x - 6, y + 7); c.closePath(); c.fillStyle = PAL[seat ? 'mist' : 'straw']; c.fill(); c.lineWidth = 1.4; c.strokeStyle = PAL.ink; c.stroke();
+      c.font = G.font(13, 'fat'); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = PAL.ink; c.fillText('you', x, y + 15.5); c.restore();
     }
     /* A lit key goes over its owner's head; if somebody is talking there, above the talk, and if there is no room, or the other one's face is in the way, at their feet. */
     prompts(d) {

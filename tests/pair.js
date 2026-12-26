@@ -11,7 +11,7 @@ class Device {
   constructor(o) {
     const me = this; Object.assign(this, { hz: 60, next: 0, was: null, clock: 1, name: '', asleep: false, desk: null, seen: [], plays: 0, over: 0, last: null, slow: 0 }, o);
     const g = this.g = Object.create(G.Game.prototype); g.saved = this.saved || (this.saved = own()); g.two = null; g.paused = false; g.acc = g.then = 0; g.warm = () => { me.slow = me.paint || 0; }; g.save = () => {}; g.hush = () => {};
-    g.view = { busy: false, reset() {}, before() {}, after() {} }; g.ui = { open: false, seats() {}, joined() {}, note() {}, news() {}, told(what, theirs) { me.seen.push([what, theirs]); }, unwrite() { me.desk = null; }, write(w) { me.desk = w; }, wait(w) { me.desk = { waiting: true, ask: w.ask }; } };
+    g.view = { busy: false, reset() {}, before() {}, after() {} }; g.ui = { open: false, seats() {}, joined() {}, foot() {}, note() {}, news() {}, told(what, theirs) { me.seen.push([what, theirs]); }, unwrite() { me.desk = null; }, write(w) { me.desk = w; }, wait(w) { me.desk = { waiting: true, ask: w.ask }; } };
     g.keys = seat => (me.keys ? me.keys(seat, me) : 0); const play = g.play; g.play = function (a, b, busy) { me.plays++; play.call(this, a, b, busy); if (me.after) me.after(me); };
     const over = g.over; g.over = function () { me.over++; me.last = S.look(this.d); over.call(this); };
     g.d = new G.Director({ help: {} }); g.d.game = g;

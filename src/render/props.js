@@ -111,7 +111,8 @@
     let px = x - all / 2;
     c.beginPath(); if (c.roundRect) c.roundRect(px - 9, y - 17, all + 18, 34, 17); else c.rect(px - 9, y - 17, all + 18, 34); c.fillStyle = 'rgba(27,20,16,0.82)'; c.fill();
     if (note) { c.font = G.font(16, 'text', 'italic'); c.fillStyle = PAL.card; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(note, px, y + 0.5); px += tw; }
-    caps.forEach((l, i) => { props.keycap(r, px + widths[i] / 2 - 2, y - 1, l, { size: 15, lit: true, down: r.d.held && keys.length === 1 && r.d.held(who, G.BTN[keys[0]]) }); px += widths[i]; });
+    const mine = G.input.solo === null || G.input.solo === seat; if (!mine) c.globalAlpha = 0.72;          // it does not want pressing here
+    caps.forEach((l, i) => { props.keycap(r, px + widths[i] / 2 - 2, y - 1, l, { size: 15, lit: mine, down: r.d.held && keys.length === 1 && r.d.held(who, G.BTN[keys[0]]) }); px += widths[i]; });
     c.restore();
   };
 
@@ -149,9 +150,9 @@
     c.save(); c.translate(x, y + (calling ? 1.4 : 0)); c.scale(Math.max(0.04, flip > 0 && flip < 1 ? sx : 1), 1); if (!on) c.globalAlpha = 0.45;
     props.cardFace(r, word, who, 0, 0.6, 1.06); c.restore();
     if (calling || p.mute > 0) { c.save(); c.globalAlpha = p.mute > 0 ? 0.5 : 0.22; c.fillStyle = p.mute > 0 ? '#7d1526' : PAL[SHADE[who]]; c.fillRect(x - 25, y - 35, 50, 71); c.restore(); }
-    const lit = props.litOf(r.d, who);
-    if (word || (lit && lit.key === 'C')) props.keycap(r, x, y + 66, G.input.label(seat, 'C'), { size: 13.5, down: calling || (r.d.held && r.d.held(who, G.BTN.C)), lit: !!(lit && lit.key === 'C') });
-    put(c, keep('card/plaque/' + who, () => bake(-29, -9, 58, 18, k => { k.shape(P.rect(-28, -8, 56, 16, 3), { tint: SHADE[who], tone: 'b', dark: 0.5, gap: 1.6, hw: 0.6, w: 1.3 }); k.text(who === 'edie' ? 'Edie calls' : 'Gus calls', 0, 4.2, 13.2, { font: 'text', color: who === 'gus' ? 'card' : 'ink' }); }, { card: 0, seed: 73 })), x, y - 66);
+    const lit = props.litOf(r.d, who), solo = G.input.solo, you = solo === seat;
+    if (word || (lit && lit.key === 'C')) props.keycap(r, x, y + 66, G.input.label(seat, 'C'), { size: 13.5, down: calling || (r.d.held && r.d.held(who, G.BTN.C)), lit: !!(lit && lit.key === 'C') && (solo === null || you) });
+    put(c, keep('card/plaque/' + who + (you ? '/you' : ''), () => bake(-29, -9, 58, 18, k => { k.shape(P.rect(-28, -8, 56, 16, 3), { tint: SHADE[who], tone: 'b', dark: 0.5, gap: 1.6, hw: 0.6, w: 1.3 }); k.text(you ? 'You call' : who === 'edie' ? 'Edie calls' : 'Gus calls', 0, 4.2, 13.2, { font: 'text', color: who === 'gus' ? 'card' : 'ink' }); }, { card: 0, seed: 73 })), x, y - 66);
   };
   props.looseCard = function (r, o) {
     const c = r.c, bob = Math.sin(r.t * 0.07) * 1.5; c.save(); c.translate(o.x, o.feet - 24 + bob); c.rotate(Math.sin(r.t * 0.045) * 0.05);

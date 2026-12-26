@@ -21,7 +21,8 @@
   /* "SPACE or ENTER", at the foot of a card */
   function goOn(r, x, y, s, ready) {
     const c = r.c; if (!ready) return;
-    c.save(); c.globalAlpha = clamp((s.t - 40) / 20, 0, 1); const a = G.input.label(0, 'C'), b = G.input.label(1, 'C'); const w1 = keycap(r, x - 46, y, a, { size: 13, lit: true }), w2 = keycap(r, x + 46, y, b, { size: 13, lit: true }); void w1; void w2;
+    c.save(); c.globalAlpha = clamp((s.t - 40) / 20, 0, 1); if (G.input.solo !== null) { keycap(r, x, y, G.input.label(G.input.solo, 'C'), { size: 13, lit: true }); c.restore(); return; }          // the other one has their own
+    const a = G.input.label(0, 'C'), b = G.input.label(1, 'C'); const w1 = keycap(r, x - 46, y, a, { size: 13, lit: true }), w2 = keycap(r, x + 46, y, b, { size: 13, lit: true }); void w1; void w2;
     c.font = G.font(15, 'text', 'italic'); c.fillStyle = PAL.ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('or', x, y); c.restore();
   }
 
@@ -49,13 +50,19 @@
 
   /* One player shuts their eyes. The other chooses. */
   G.SHEETS.eyes = (r, s) => {
-    const c = r.c, x = 480, y = 232, w = 480, h = 292, who = s.shut === 'gus' ? 'GUS' : 'EDIE', other = s.shut === 'gus' ? 'edie' : 'gus'; page(r, x, y, w, h);
-    if (s.stage === 'shut') {
-      fitText(c, who + '’S PLAYER,', x, y - 62, 24, 'fat', w - 70, s.shut === 'gus' ? 'teal' : 'honey'); fitText(c, 'SHUT YOUR EYES.', x, y - 18, 34, 'display', w - 60);
+    const c = r.c, x = 480, y = 232, w = 480, h = 292, who = s.shut === 'gus' ? 'GUS' : 'EDIE', other = s.shut === 'gus' ? 'edie' : 'gus', solo = G.input.solo, tint = s.shut === 'gus' ? 'teal' : 'honey'; page(r, x, y, w, h);
+    /* With a screen each there is nothing to peep at. */
+    if (solo !== null && ['edie', 'gus'][solo] === s.shut) {
+      fitText(c, s.stage === 'shut' ? 'SHUT YOUR EYES.' : other.toUpperCase() + (s.stage === 'write' ? ' IS WRITING.' : ' IS CHOOSING.'), x, y - 14, 32, 'display', w - 60);
+      fitText(c, s.stage === 'shut' ? 'Or don’t. It’s only on the other screen.' : 'You’ll find out. Not yet.', x, y + 24, 20, 'text', w - 80, 'ink', 'italic');
+    } else if (solo !== null && s.stage === 'shut') {
+      fitText(c, who + ' CAN’T SEE THIS.', x, y - 30, 32, 'display', w - 60, tint); c.font = G.font(17, 'text'); c.textAlign = 'center'; c.fillStyle = PAL.ink; c.fillText('It’s only on your screen. When you’re ready, press', x, y + 34); keycap(r, x, y + 66, G.input.label(solo, 'C'), { size: 15, lit: true });
+    } else if (s.stage === 'shut') {
+      fitText(c, who + '’S PLAYER,', x, y - 62, 24, 'fat', w - 70, tint); fitText(c, 'SHUT YOUR EYES.', x, y - 18, 34, 'display', w - 60);
       fitText(c, 'Properly.', x, y + 18, 20, 'text', 300, 'ink', 'italic');
       c.font = G.font(16, 'text'); c.textAlign = 'center'; c.fillStyle = PAL.ink; c.fillText('The other one: when they have, press', x, y + 66); keycap(r, x, y + 96, G.input.label(other === 'edie' ? 0 : 1, 'C'), { size: 15, lit: true });
     } else if (s.stage === 'write') {
-      fitText(c, who + '’S EYES ARE SHUT.', x, y - 108, 17, 'fat', w - 70, s.shut === 'gus' ? 'teal' : 'honey');
+      fitText(c, who + (solo === null ? '’S EYES ARE SHUT.' : ' CAN’T SEE THIS.'), x, y - 108, 17, 'fat', w - 70, tint);
     } else {
       const o = layout(c, s.ask, 18, w - 90); setText(c, o, x, y - 112);
       if (s.lead) fitText(c, s.lead, x, y - 40, 23, 'display', w - 90);

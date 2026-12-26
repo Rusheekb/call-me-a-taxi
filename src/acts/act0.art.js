@@ -57,17 +57,17 @@
     const c = r.c, s = d.title; if (!s) return; const blink = 0.5 + 0.5 * Math.sin(s.t * 0.09);
     A.wire(r, 0.42);
     for (const who of ['edie', 'gus']) A.corner(r, who, G.PHONES[who].x, G.PHONES[who].y, { up: s.up[who], lit: s.up[who] });
-    A.masthead(r, 1, 'A comedy for two people');
+    A.masthead(r, 1, 'A comedy for two people'); const solo = G.input.solo;          // whoever sits here, if the other one is somewhere else
     if (s.ask > 0) { c.save(); c.globalAlpha = s.ask; c.textAlign = 'center'; c.fillStyle = PAL.card; c.font = G.font(27, 'fat'); c.fillText('WHICH OF YOU', 480, 262); c.fillText('IS THE FUNNY ONE?', 480, 296); c.restore(); }
-    for (const who of ['edie', 'gus']) if (s.ask > 0) { const seat = who === 'edie' ? 0 : 1, q = G.PHONES[who], on = s.up[who] > 0; c.save(); c.globalAlpha = s.ask * (on ? 0.45 : 1); G.props.keycap(r, q.x, 424, G.input.label(seat, 'C'), { size: 17, lit: !on, down: d.held(who, G.BTN.C) }); c.font = G.font(17, 'text', 'italic'); c.textAlign = 'center'; c.fillStyle = PAL.shade; c.fillText(seat ? 'the other one' : 'one of you', q.x, 463); c.restore(); }
+    for (const who of ['edie', 'gus']) if (s.ask > 0) { const seat = who === 'edie' ? 0 : 1, q = G.PHONES[who], on = s.up[who] > 0; c.save(); c.globalAlpha = s.ask * (on ? 0.45 : 1); G.props.keycap(r, q.x, 424, G.input.label(seat, 'C'), { size: 17, lit: !on && (solo === null || solo === seat), down: d.held(who, G.BTN.C) }); c.font = G.font(17, 'text', 'italic'); c.textAlign = 'center'; c.fillStyle = PAL.shade; c.fillText(solo === null ? (seat ? 'the other one' : 'one of you') : seat === solo ? 'you' : 'the other one', q.x, 463); c.restore(); }
     if (s.cross >= 0 && s.cross < 1) for (const who of ['edie', 'gus']) { const p = A.along(who, s.cross); A.spark(r, who, p.x, p.y, 1); }
     if (s.cross >= 1 && !s.line && !s.pick) A.spark(r, 'edie', 480, 458, 0.4 + 0.3 * blink);
     if (s.line) { const o = G.props.layout(c, s.line, 25, 310); c.save(); c.globalAlpha = clamp(s.lineT / 14, 0, 1); G.props.setText(c, o, 480, 286 - o.h / 2, 'card'); c.restore(); }
     if (s.pick) {
       c.save(); c.textAlign = 'center';
       ['GO ON', 'FROM THE TOP'].forEach((t, i) => { const x = 480 + (i ? 82 : -82), on = s.pick.at === i, w = 154, h = 74, y = 280; c.globalAlpha = on ? 1 : 0.5; c.fillStyle = on ? PAL.card : PAL.shade; c.fillRect(x - w / 2, y - h / 2, w, h); c.lineWidth = on ? 3 : 1.4; c.strokeStyle = on ? PAL.gamboge : PAL.ink; c.strokeRect(x - w / 2, y - h / 2, w, h); c.fillStyle = PAL.ink; c.font = G.font(i ? 14.5 : 19, 'fat'); c.fillText(t, x, y - 4); c.font = G.font(14.5, 'text', 'italic'); G.props.fitText(c, i ? 'Forget everything.' : s.pick.from, x, y + 19, 14.5, 'text', w - 14, 'ink', 'italic'); });
-      c.globalAlpha = 1; G.props.keycap(r, 376, 342, G.input.label(0, 'L'), { size: 13 }); G.props.keycap(r, 584, 342, G.input.label(0, 'R'), { size: 13 }); G.props.keycap(r, 480, 342, G.input.label(0, 'C'), { size: 14, lit: true }); c.restore();
+      const by = solo || 0; c.globalAlpha = 1; G.props.keycap(r, 376, 342, G.input.label(by, 'L'), { size: 13 }); G.props.keycap(r, 584, 342, G.input.label(by, 'R'), { size: 13 }); G.props.keycap(r, 480, 342, G.input.label(by, 'C'), { size: 14, lit: true }); c.restore();
     }
-    c.save(); c.font = G.font(17.5, 'text', 'italic'); c.textAlign = 'center'; c.fillStyle = PAL.sand; c.globalAlpha = 0.9; c.fillText('If you are one person, go and get another.', 480, 512); c.restore();
+    if (solo !== null || !G.lobby) { c.save(); c.font = G.font(17.5, 'text', 'italic'); c.textAlign = 'center'; c.fillStyle = PAL.sand; c.globalAlpha = 0.9; c.fillText(solo === null ? 'If you are one person, go and get another.' : 'One person at each end. That makes two.', 480, 512); c.restore(); }          // otherwise the page says it, with a button beside it
   };
 })(globalThis.G = globalThis.G || {});

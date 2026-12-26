@@ -11,7 +11,7 @@
       this.game = game; this.open = false; this.held = new Set();
       window.addEventListener('blur', () => { this.held.clear(); this.undo = null; });          // whatever is let go elsewhere, nobody tells us
       this.root = document.getElementById('door'); this.panel = document.getElementById('panel');
-      document.getElementById('menu').addEventListener('click', () => this.toggle());
+      document.getElementById('menu').addEventListener('click', () => this.toggle()); document.getElementById('ring').addEventListener('click', () => { G.audio.start(); if (G.lobby) G.lobby.door(); });
       /* The second half of a double click is not an answer to whatever has come up under it. */
       this.panel.addEventListener('click', e => { if (e.detail > 1 && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
       /* On the card for writing, the arrows go to the words that lie ready. */
@@ -42,7 +42,7 @@
     main() {
       const g = this.game, d = g.d, def = d.def || {}, two = g.two;
       this.show('The stage door',
-        el('p', { class: 'dim' }, def.act ? `You are in ${g.actName(def.act) ? '“' + g.actName(def.act) + '”' : def.title.toLowerCase()}.` : 'The house is not open yet.', two ? ` You are ${NAME[two.seat]}, and ${two.them} is on the line.` : ''),
+        el('p', { class: 'dim' }, def.act ? `You are in ${g.actName(def.act) ? '“' + g.actName(def.act) + '”' : def.title.toLowerCase()}.` : 'The house is not open yet.', two ? ` You are ${NAME[two.seat]}, and ${two.them} is on the line. ${G.lobby ? G.lobby.how : ''}` : ''),
         el('div', { class: 'stack' },
           el('button', { onclick: () => this.toggle(false) }, 'Go on'),
           d.cue ? el('button', { onclick: () => { g.tell('ask'); this.toggle(false); } }, 'Ask the prompter for a hint') : null,
@@ -51,7 +51,7 @@
           el('button', { onclick: () => this.order() }, 'The running order'),
           el('button', { onclick: () => this.settings() }, 'Settings and keys'),
           two ? el('button', { onclick: () => { this.toggle(false); g.tell('swap'); } }, `Change parts. ${two.them} for you, ${NAME[two.seat]} for them.`) : null,
-          G.lobby ? el('button', { onclick: () => (two ? G.lobby.leave() : G.lobby.door()) }, two ? 'Hang up' : 'Play on two devices') : null,
+          G.lobby ? el('button', { onclick: () => (two ? G.lobby.leave() : G.lobby.door()) }, two ? 'Hang up' : G.lobby.line ? 'The telephone' : 'Play on two devices') : null,
           document.fullscreenEnabled ? el('button', { onclick: () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } }, document.fullscreenElement ? 'Leave full screen' : 'Full screen') : null));
     }
     order() {
@@ -99,6 +99,7 @@
       if (down) this.held.add(e.code); else { this.held.delete(e.code); this.undo = null; }
       if (!down || !this.open || G.input.capture || e.defaultPrevented) return;          // a key that has just been given a new job does not walk about as well
       const four = document.getElementById('check'); if (four && [...four.children].filter(k => this.held.has(k.dataset.code)).length > 1) { e.preventDefault(); if (this.undo) this.undo(); this.undo = null; document.activeElement.blur(); return; }          // trying the four keys presses nothing else, and changes nothing
+      if (e.target.type === 'text' && e.code !== 'Tab' && !/Arrow(Up|Down)/.test(e.code)) return;          // somebody is writing
       const list = this.list(), i = list.indexOf(document.activeElement), by = { ArrowDown: 1, KeyS: 1, ArrowUp: -1, KeyW: -1 }[e.code], side = { ArrowRight: 1, KeyD: 1, ArrowLeft: -1, KeyA: -1 }[e.code];
       if (e.code === 'Tab') { if (e.shiftKey ? i <= 0 : i === list.length - 1) { e.preventDefault(); list[e.shiftKey ? list.length - 1 : 0].focus(); } return; }          // round and round, not out of the door
       const a = document.activeElement, was = a.value;
@@ -113,7 +114,10 @@
     }
     touch() {
       const box = document.getElementById('touch'); let on = false;
-      window.addEventListener('touchstart', () => { if (on) return; on = true; box.hidden = false; document.body.classList.add('touching'); G.input.used = ['touch', 'touch']; G.input.last = 'touch'; this.game.size(); }, { passive: true });
+      const show = () => { if (on) return; on = true; box.hidden = false; document.body.classList.add('touching'); G.input.used = ['touch', 'touch']; G.input.last = 'touch'; this.game.size(); };
+      /* With nothing but fingers to point with, they are there from the start. Otherwise at the first touch, but not under the finger: the picture moves up, and that touch would land on something else. */
+      if (globalThis.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches) show();
+      window.addEventListener('touchstart', e => { if (!on && !e.target.closest('button, a, input, select')) show(); }, { passive: true }); window.addEventListener('touchend', () => { if (!on) setTimeout(show, 350); }, { passive: true });
       const press = (b, v) => { if (v) G.audio.start(); G.input.thumb(+b.dataset.seat, b.dataset.act, v); b.classList.toggle('on', v); };
       for (const b of box.querySelectorAll('button')) {
         const set = v => e => { e.preventDefault(); press(b, v); };
@@ -128,12 +132,14 @@
     }
     /* Whose buttons they are. For one person alone at this device there are fewer of them, and none has a name on it. */
     seats(solo) {
-      document.body.classList.toggle('solo', solo !== null); const c = document.getElementById('stage');
+      document.body.classList.toggle('solo', solo !== null); if (solo === null) delete document.body.dataset.seat; else document.body.dataset.seat = solo; const c = document.getElementById('stage');
       for (const b of document.querySelectorAll('#touch button')) { const n = b.dataset.name || (b.dataset.name = b.getAttribute('aria-label')), t = solo === null ? n : n.replace(/^\w+ /, ''); if (b.getAttribute('aria-label') !== t) b.setAttribute('aria-label', t); }
       const n = c.dataset.name || (c.dataset.name = c.getAttribute('aria-label')), t = solo === null ? n : `A toy theatre stage. You are ${NAME[solo]}. Walk with A and D or the arrow keys, jump with W or up, bow with S or down, and call with Space or Enter. Press Escape for the menu.`; if (c.getAttribute('aria-label') !== t) c.setAttribute('aria-label', t);
     }
 
     /* ---- the other one, at the other end ---- */
+    /* Under the two telephones, before anything has begun: there may be only one person here. */
+    foot(on) { const f = document.getElementById('foot'); if (f.hidden === on) f.hidden = !on; }
     /* A strip at the top of the picture. news: for as long as it is true. note: for a few seconds. */
     news(text) { if (text === this.fresh) return; this.fresh = text; this.strip(); }
     note(text) { this.noted = text; clearTimeout(this.noteT); this.noteT = setTimeout(() => { this.noted = ''; this.strip(); }, 4500); this.strip(); }

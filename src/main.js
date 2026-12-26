@@ -130,7 +130,7 @@
     }
     /* The same, on two devices. */
     double(gap) {
-      const t = this.two, v = this.view; t.run(gap); this.hush(); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(t.news);
+      const t = this.two, v = this.view; t.run(gap); this.hush(); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(G.lobby && G.lobby.news || t.news);
       if (this.hold && this.d.def.bare) v.blank(); else v.draw(this.d, stop ? 1 : t.acc / TICK, stop ? 0 : gap / TICK);
     }
     tick() { const [a, b] = G.input.read(this.d.world); this.play(a, b, this.view.busy); }
@@ -144,7 +144,7 @@
     }
     arrived() {
       const d = this.d, i = d.index; this.apply(); if (!(this.view.d && this.view.d.def && d.def.act === this.lastAct)) { this.lastAct = d.def.act; this.warm(); }
-      if (this.two) this.two.far = Math.max(this.two.far, i);
+      if (this.two) this.two.far = Math.max(this.two.far, i); this.ui.foot(i === 0 && !this.two && !!G.lobby);
       if (d.def.last) { this.saved.far = Math.max(this.saved.far || 0, i); this.evening = null; this.save(); }      // it is over: next time, from the top
       if (d.def.save === false) return;
       this.saved.far = Math.max(this.saved.far || 0, i); this.evening = d.snapshot(); this.save();
@@ -163,6 +163,7 @@
       if (q.get('open')) g.d.curtain = g.d.curtainTo = 1;
       if (kept && kept.on && g.saved.evening) g.resume(); else g.begin(Math.max(0, at)); if (q.get('open')) g.d.curtain = g.d.curtainTo = 1;
       document.body.classList.add('ready'); requestAnimationFrame(t => g.frame(t)); G.ready = true;
+      if (G.Lobby) { G.lobby = new G.Lobby(g); g.ui.foot(g.d.index === 0); G.lobby.enter(); }
       if (hot && hot.snapshot) hot.snapshot(() => { g.saved.keys = G.input.save(); return { saved: g.saved, on: g.d.index > 0 && !g.d.def.last }; });
     };
     if (hot && hot.ready) { try { hot.ready(start); } catch (e) { start(); } setTimeout(start, 2500); } else start(hot && hot.data);
