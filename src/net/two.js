@@ -109,10 +109,11 @@
       else if (what === 'up') { if (x === this.goes) this.hold[who] = false; }
       else if (what === 'me') { if (Array.isArray(x)) { if (LINGER.includes(x[0])) this.help.linger[who] = x[0]; if (whole(x[1], G.SCENES.length - 1)) this.far = Math.max(this.far, x[1]); if (whole(x[2], G.SCENES.length - 1)) this.kept[who] = x[2]; g.apply(); } }
       else if (what === 'wrote') { const c = this.card; if (c && c.by === (who ^ this.turn) && typeof x === 'string' && x.trim()) { this.card = null; g.wrote(); c.done(x.trim().slice(0, c.max)); } }
-      else if (what === 'hints') { if (HINTS.includes(x)) { this.help.hints = x; g.apply(); } }
-      else if (what === 'swap') { this.turn ^= 1; g.apply(); g.told(what, theirs); }
+      else if (what === 'hints') { if (HINTS.includes(x) && x !== this.help.hints) { this.help.hints = x; g.apply(); g.told(what, theirs, x); } }
+      else if (what === 'swap') { if (whole(x, 1) && x !== this.turn) { this.turn = x; g.apply(); g.told(what, theirs); } }
       else if (what === 'go') { if (whole(x, this.far) && x > 0) { g.obey(what, x); g.told(what, theirs); } }
-      else if (what === 'ask' || what === 'again' || what === 'skip') { if (g.d.index > 0) { g.obey(what); g.told(what, theirs); } }
+      else if (what === 'ask') { if (g.d.index > 0) { g.obey(what); g.told(what, theirs); } }
+      else if (what === 'again' || what === 'skip') { if (g.d.index > 0 && x === g.d.index) { g.obey(what); g.told(what, theirs); } }          // that scene, and not whichever comes after it
       else if (what === 'top') { g.obey(what); g.told(what, theirs); }
       else if (what === 'bring') { const v = g.d.index === 0 && this.kept[who] > 1 ? evening(x) : null; if (v) { this.evening = v; g.resume(); g.told(what, theirs); } }
     }

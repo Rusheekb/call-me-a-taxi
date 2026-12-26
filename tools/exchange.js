@@ -13,10 +13,10 @@ module.exports = function exchange(port, o) {
     const key = q.headers['sec-websocket-key']; if (!key) { socket.destroy(); return; } told.calls++;
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')}\r\nSec-WebSocket-Protocol: mqtt\r\n\r\n`);
     const line = { topics: new Set(), socket }; lines.add(line); let raw = Buffer.alloc(0), text = Buffer.alloc(0);
-    const send = (data, op) => { if (socket.destroyed) return; const n = data.length, head = n < 126 ? Buffer.from([0x80 | (op || 2), n]) : n < 65536 ? Buffer.from([0x82, 126, n >> 8, n & 255]) : null; if (head) socket.write(Buffer.concat([head, data])); };
+    const send = (data, op) => { if (socket.destroyed || line.dead) return; const n = data.length, head = n < 126 ? Buffer.from([0x80 | (op || 2), n]) : n < 65536 ? Buffer.from([0x82, 126, n >> 8, n & 255]) : null; if (head) socket.write(Buffer.concat([head, data])); };
     line.send = send; const end = () => { lines.delete(line); socket.destroy(); }; socket.on('error', end); socket.on('close', end); socket.on('end', end); socket.setNoDelay(true);
     const packet = (type, flags, body) => {
-      if (o.deaf) return;
+      if (o.deaf || line.dead) return;
       if (type === 1) { send(Buffer.from([0x20, 2, 0, o.full ? 3 : 0])); if (o.full) end(); }
       else if (type === 8) { const n = body.readUInt16BE(2); line.topics.add(body.toString('latin1', 4, 4 + n)); send(Buffer.from([0x90, 3, body[0], body[1], 0])); }
       else if (type === 12) send(Buffer.from([0xD0, 0])); else if (type === 14) end();
@@ -40,6 +40,8 @@ module.exports = function exchange(port, o) {
     port: server.address().port, url: 'ws://localhost:' + server.address().port, told, o, lines,
     /* everybody is cut off, and may ring again */
     cut() { for (const l of [...lines]) l.socket.destroy(); },
+    /* and here nobody is told: the line is simply dead. That is what it is like after a laptop has been asleep */
+    hang(which) { for (const l of lines) if (!which || which(l)) l.dead = true; },
     close() { this.cut(); return new Promise(r => server.close(r)); },
   })));
 };

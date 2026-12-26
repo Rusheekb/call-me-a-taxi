@@ -8,7 +8,6 @@
   G.STUN = G.STUN || ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
   const S = globalThis.crypto && crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder(), now = () => performance.now(), LONG = 16000;
   const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-  const unseen = () => !!globalThis.document && document.hidden;          // then a timer may take a minute
   const text = (v, most) => typeof v === 'string' && v.length > 0 && v.length <= most, whole = v => (Number.isInteger(v) && v >= 0 && v < 1e12 ? v : 0);
 
   /* ---- numbers ---- */
@@ -46,7 +45,7 @@
     tell() { const d = this.pc && this.pc.localDescription; if (d) { this.told = now(); this.more = false; this.line.tell('sdp', this.gen, d.sdp); } }
     async sdpFrom(gen, sdp) {
       if (!whole(gen) || !text(sdp, 12000) || this.open) return;
-      if (!this.line.host && gen > this.gen) { const pc = this.make(gen); await pc.setRemoteDescription({ type: 'offer', sdp }); await pc.setLocalDescription(await pc.createAnswer()); if (this.pc === pc) this.tell(); return; }
+      if (!this.line.host && gen > this.gen) { if (this.pc && now() - this.since < 400) return; const pc = this.make(gen); await pc.setRemoteDescription({ type: 'offer', sdp }); await pc.setLocalDescription(await pc.createAnswer()); if (this.pc === pc) this.tell(); return; }
       const pc = this.pc; if (gen !== this.gen || !pc) return; if (this.line.host && pc.signalingState === 'have-local-offer') { await pc.setRemoteDescription({ type: 'answer', sdp }); return; }
       if (pc.remoteDescription) for (const l of sdp.split(/\r?\n/)) if (l.startsWith('a=candidate:') && !this.ways.has(l) && this.ways.size < 40) { this.ways.add(l); try { await pc.addIceCandidate({ candidate: l.slice(2), sdpMid: '0', sdpMLineIndex: 0 }); } catch (e) { /* not that way, then */ } }
     }
@@ -63,10 +62,10 @@
   /* ---- the line ---- */
   class Line {
     /* number, host, rules: which copy of the rules this page has, if it knows; pass: what the two of them agreed on before one of them reloaded the page.
-       last(): the last beginning this device has seen. start({ after, again, rtt }): for the host, when both are there. hear(what, x): something about the evening.
+       last(): the last beginning this device has seen. start({ after, known, rtt }): for the host, when both are there; known: it is the one who was here before. hear(what, x): something about the evening.
        news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, moved. keep(): there is something new to remember. */
     constructor(o) {
-      this.o = o; this.number = o.number; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.state = ''; this.no = ''; this.noAt = 0; this.peer = this.caller = null; this.deaf = -9999; this.over = false; this.busy = false; this.ex = null;
+      this.o = o; this.number = o.number; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.state = ''; this.no = ''; this.noAt = 0; this.peer = null; this.callers = new Map(); this.met = []; this.shy = 0; this.deaf = this.lame = -9999; this.over = false; this.busy = false; this.ex = null;
       this.n = Math.floor(Math.random() * 1e6); this.slot = new Map(); this.sent = -99; this.rang = -9999; this.born = now(); this.direct = new Direct(this); this.look();
       this.ready = this.begin().catch(e => { this.state = 'nobody'; o.news('nobody', e); });
     }
@@ -85,39 +84,42 @@
     async note(b, board) {
       if (b.length < 30 || b.length > LONG || this.over || (b[0] & 1) === this.from) return;
       if (!(b[0] & 2)) { const m = await open(this.door, b); if (m && typeof m === 'object') await (this.host ? this.knock(m) : this.answered(m)); return; }
-      for (const p of [this.peer, this.caller]) {
-        if (!p) continue; let x; try { x = await open(p.key, b); } catch (e) { continue; } if (this.over || !Array.isArray(x) || p !== this.peer && p !== this.caller) return;
+      for (const p of [this.peer, ...this.callers.values()]) {
+        if (!p || !p.key) continue; let x; try { x = await open(p.key, b); } catch (e) { continue; } if (this.over || !Array.isArray(x) || p !== this.peer && this.callers.get(p.id) !== p) return;
         const n = x.shift(); if (!whole(n) || n <= p.top - 400 || p.had.has(n)) return; p.had.add(n); p.top = Math.max(p.top, n); for (const k of p.had) if (k <= p.top - 400) p.had.delete(k); else break;
-        if (p === this.caller) this.take(p); this.took(x, board); return;
+        if (p !== this.peer) this.take(p); this.took(x, board); return;
       }
     }
     async atDoor(x) { const b = await seal(this.door, this.from, x); if (!this.over) this.ex.put(b); }
     /* The guest rings, and goes on ringing. */
     async ring() { const e = this.o.last ? this.o.last() : 0; await this.atDoor({ v: V, rules: this.o.rules, me: this.me, pub: this.pub, e, proof: this.pass ? await digest(this.pass + this.pub) : '' }); }
-    /* The host hears it. Whoever was here before can come back at any time; anybody else only while there is nobody.
-       A caller is only a caller until they have said something with the new key. Anybody can play an old ring back to us. */
+    /* The host hears it. Whoever was here before can come back at any time; anybody else only while there is nobody, or when there has been nobody for a good while.
+       A caller is only a caller until they have said something with the new key. Anybody who watches the boards can play an old ring back to us, as often as they like:
+       then there is one more name in the book, and it never says anything, because what it said last time was said with another key. */
     async knock(m) {
-      if (!text(m.me, 40) || !text(m.pub, 120) || this.busy) return; const p = this.peer; for (const q of [p, this.caller]) if (q && q.me === m.me && q.pub === m.pub) { await this.pickUp(q); return; }
-      if (m.v !== V || m.rules && this.o.rules && m.rules !== this.o.rules) { if (!(p && p.up)) { this.no = 'copy'; this.noAt = now(); this.look(); } await this.atDoor({ v: V, you: m.me, no: 'copy' }); return; }
-      this.busy = true; try {
-        const known = !!m.proof && m.proof === await digest(this.pass + m.pub); if (p && p.up && !known && now() - p.heard < 8000) { await this.atDoor({ v: V, you: m.me, no: 'taken' }); return; }
-        const q = await this.meet(m.me, m.pub); q.after = whole(m.e); q.known = known; this.caller = q; await this.pickUp(q);
-      } finally { this.busy = false; }
+      if (!text(m.me, 40) || !text(m.pub, 120)) return; const id = m.me + m.pub, p = this.peer, t = now(), q = p && p.id === id ? p : this.callers.get(id);
+      if (q) { if (q.key && t - q.told > 150) { q.told = t; await this.pickUp(q); } return; } if (t < this.shy) return;
+      if (m.v !== V || m.rules && this.o.rules && m.rules !== this.o.rules) { if (!(p && p.up)) { this.no = 'copy'; this.noAt = t; this.look(); } await this.atDoor({ v: V, you: m.me, no: 'copy' }); return; }
+      this.met = this.met.filter(x => t - x < 1000); if (this.met.length > 20) return; this.met.push(t); this.callers.set(id, {}); if (this.callers.size > 24) this.callers.delete(this.callers.keys().next().value);
+      const known = !!m.proof && m.proof === await digest(this.pass + m.pub); if (p && p === this.peer && p.up && !known && now() - p.heard < (p.begun ? 45000 : 8000)) { this.callers.delete(id); await this.atDoor({ v: V, you: m.me, no: 'taken' }); return; }
+      const n = await this.meet(m.me, m.pub, G.token(16)).catch(() => null); if (!this.callers.has(id)) return; if (!n) { this.callers.delete(id); return; }
+      n.after = whole(m.e); n.known = known; n.told = now(); this.callers.set(id, n); await this.pickUp(n);
     }
     /* It really is somebody. If it is the same person in another window, the first window is told, or the two would go on taking the line from each other. */
     take(q) {
       const p = this.peer; if (p && p.up && q.known) this.sealed(p, null, 'moved'); if (!q.known) this.pass = G.token(24);
-      this.caller = null; this.peer = q; q.up = true; q.heard = now(); this.no = ''; this.direct.drop(); this.direct.next = this.direct.tries = 0; if (this.o.keep) this.o.keep(); this.beat();
+      this.callers.clear(); this.peer = q; q.up = true; q.heard = now(); this.no = ''; this.direct.drop(); this.direct.next = this.direct.tries = 0; if (this.o.keep) this.o.keep(); this.beat();
     }
-    pickUp(p) { return this.atDoor({ v: V, rules: this.o.rules, you: p.me, me: this.me, pub: this.pub }); }
+    pickUp(p) { return this.atDoor({ v: V, rules: this.o.rules, you: p.me, me: this.me, pub: this.pub, salt: p.salt }); }
     async answered(m) {
       if (m.you !== this.me || this.busy) return; if (m.no) { this.no = m.no === 'taken' ? 'taken' : 'copy'; this.noAt = now(); this.look(); return; }
-      const p = this.peer; if (!text(m.me, 40) || !text(m.pub, 120) || p && (p.pub === m.pub || p.up && now() - p.heard < 2500)) return; this.busy = true; try { this.peer = await this.meet(m.me, m.pub); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat(); } finally { this.busy = false; }
+      const p = this.peer; if (!text(m.me, 40) || !text(m.pub, 120) || !text(m.salt, 40) || p && (p.id === m.me + m.pub && p.salt === m.salt || p.up && now() - p.heard < 2500)) return;
+      this.busy = true; try { this.peer = await this.meet(m.me, m.pub, m.salt); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat(); } finally { this.busy = false; }
     }
-    /* Out of my key and theirs, one that only the two of us have. */
-    async meet(me, pub) {
+    /* Out of my key and theirs, and a pinch of salt that the host has just thought of, a key that only the two of us have, and only this once. */
+    async meet(me, pub, salt) {
       const theirs = await S.importKey('raw', un64(pub), { name: 'ECDH', namedCurve: 'P-256' }, false, []), root = await S.importKey('raw', await S.deriveBits({ name: 'ECDH', public: theirs }, this.pair.privateKey, 256), 'HKDF', false, ['deriveBits']);
-      return { me, pub, key: await lock(await out(root, this.at, this.host ? this.pub + pub : pub + this.pub, 256)), up: false, begun: false, heard: now(), pinged: -9999, rtt: null, had: new Set(), top: 0 };
+      return { id: me + pub, me, pub, salt, key: await lock(await out(root, salt, this.at + (this.host ? this.pub + pub : pub + this.pub), 256)), up: false, begun: false, heard: now(), pinged: -9999, rtt: null, had: new Set(), top: 0 };
     }
 
     /* ---- on the line ---- */
@@ -128,17 +130,17 @@
       const p = this.peer; if (!p || this.over) return; p.heard = now(); if (!p.up || this.state !== 'up') { p.up = true; this.look(); }
       const [what, a, b] = x;
       if (what === 'ping') { if (typeof a === 'number') { if (board) this.sealed(p, [board], 'pong', a); else this.direct.put(['pong', a]); } if (!this.host && text(b, 40) && b !== this.pass) { this.pass = b; if (this.o.keep) this.o.keep(); } }
-      else if (what === 'pong') { const ms = now() - a; if (ms >= 0 && ms < 20000) { if (board) { board.rtt = board.rtt === null ? ms : board.rtt * 0.6 + ms * 0.4; board.at = now(); } p.rtt = ms; if (this.host && !p.begun) { p.begun = true; const again = p.known || this.again; this.again = true; this.o.start({ after: p.after, again: !!again, rtt: ms }); } } }
+      else if (what === 'pong') { const ms = now() - a; if (ms >= 0 && ms < 20000) { if (board) { board.rtt = board.rtt === null ? ms : board.rtt * 0.6 + ms * 0.4; board.at = now(); } p.rtt = ms; if (this.host && !p.begun) { p.begun = true; this.o.start({ after: p.after, known: !!p.known, rtt: ms }); } } }
       else if (what === 'sdp') this.direct.sdpFrom(a, b).catch(() => this.direct.fail());
-      else if (what === 'two') { if (board && b) this.deaf = now(); if (Array.isArray(a)) for (const y of a.slice(0, 4)) if (Array.isArray(y)) this.o.hear(y[0], y[1]); }
+      else if (what === 'two') { if (board && b & 1) this.deaf = now(); if (b & 2) this.lame = now(); if (Array.isArray(a)) for (const y of a.slice(0, 4)) if (Array.isArray(y)) this.o.hear(y[0], y[1]); }
       else if (what === 'bye') this.gone(); else if (what === 'moved' && !this.host) { this.shut(); this.state = 'moved'; this.o.news('moved'); }
     }
     /* Something about the evening. Whatever is said here is said again, so the newest of each kind is enough, and the exchange need not hear every frame of it.
-       If they say so, although we hear them directly, then they do not hear us that way. */
+       If they say so, although we hear them directly, then they do not hear us that way (1). And if they do not hear us at all (2), then not by the boards that we think best. */
     send(what, x) { if (this.direct.open) this.direct.put(['two', [[what, x]]]); if (this.direct.good && now() - this.deaf > 1500 || !this.peer) return; this.slot.set(what, x); this.flush(); }
     flush() {
-      const t = now(), left = 64 - (t - this.sent); if (!this.slot.size || this.later) return; if (left > 1 && !unseen()) { this.later = setTimeout(() => { this.later = 0; this.flush(); }, left); return; }
-      const l = [...this.slot], p = this.peer, good = this.ex.best.slice(0, 2); this.slot.clear(); this.sent = t; if (p) this.sealed(p, good.length && t - p.heard < 1500 ? good : null, 'two', l, this.direct.good ? 0 : 1);
+      const t = now(), left = 64 - (t - this.sent); if (!this.slot.size || this.later) return; if (left > 1 && !G.unseen()) { this.later = setTimeout(() => { this.later = 0; this.flush(); }, left); return; }
+      const l = [...this.slot], p = this.peer, good = this.ex.best.slice(0, 2); this.slot.clear(); this.sent = t; if (p) this.sealed(p, good.length && t - p.heard < 1500 && t - this.lame > 3000 ? good : null, 'two', l, (this.direct.good ? 0 : 1) | (t - p.heard > 700 ? 2 : 0));
     }
     /* Five times a second, whatever happens. */
     beat() {
@@ -148,13 +150,14 @@
         for (const b of this.ex.up) if (b.rtt !== null && t - b.at > 6000 && !this.direct.good) b.rtt = null;
         if (t - p.pinged > (p.rtt === null || lost ? 500 : this.direct.good ? 15000 : 2500)) { p.pinged = t; for (const b of this.ex.up) this.sealed(p, [b], 'ping', t, ...(this.host ? [this.pass] : [])); }
         if (this.direct.open && t - (this.tick || 0) > 1000) { this.tick = t; this.direct.put(['ping', t]); } if (p.up && !lost) this.direct.beat();
+        if (p.up && lost && t - (this.asked || -9999) > 10000) { this.asked = t; this.ex.wake(); }          // is it them, or is it us?
       }
       this.look();
     }
     /* The page can be seen again. Nobody knows what has become of the line in the meantime. */
     wake() { if (this.ex) this.ex.wake(); this.direct.next = 0; this.direct.tries = 0; this.rang = -9999; if (this.peer) this.peer.pinged = -9999; }
-    /* They have hung up. The host's number is still good; the guest has nobody to talk to. */
-    gone() { this.peer = this.caller = null; this.again = false; this.direct.drop(); if (this.host) { this.pass = G.token(24); this.o.news('bye'); this.state = 'bye'; this.look(); } else { this.shut(); this.state = 'bye'; this.o.news('bye'); } }
+    /* They have hung up. The host's number is still good, but not for the next few seconds: whoever is here may have had enough, and must have time to say so. The guest has nobody to talk to. */
+    gone() { this.peer = null; this.callers.clear(); this.direct.drop(); if (this.host) { this.shy = now() + 4000; this.pass = G.token(24); this.o.news('bye'); this.state = 'bye'; this.look(); } else { this.shut(); this.state = 'bye'; this.o.news('bye'); } }
     shut() { this.over = true; clearInterval(this.timer); clearTimeout(this.later); this.direct.drop(); if (this.ex) this.ex.close(); }
     close() { if (this.over) return; this.direct.put(['bye']); const p = this.tell('bye'), end = () => this.shut(); this.o = Object.assign({}, this.o, { news() {}, hear() {}, start() {} }); p.then(() => setTimeout(end, 200), end); }
   }

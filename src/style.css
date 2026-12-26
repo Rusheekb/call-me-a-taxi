@@ -14,7 +14,7 @@ body { background: var(--dark); color: var(--card); font: 19px/1.4 "IM Fell Engl
 /* From the other end of the line, and only when there is something to say. It is always there, or a screen reader would miss it. */
 #news { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: max-content; max-width: min(620px, calc(100% - 116px)); margin: 0; padding: 5px 16px 7px; background: var(--straw); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; text-align: center; text-wrap: balance; line-height: 1.25; pointer-events: none; z-index: 4; }
 #news:empty { padding: 0; border: 0; }
-@media (orientation: landscape) { .front #news { top: 29%; } }          /* under the name of the play, and not over it */
+@media (min-aspect-ratio: 16/10) { .front #news { top: 29%; } }          /* under the name of the play, and not over it. On a squarer screen there is room above the stage */
 #foot { position: absolute; left: 50%; bottom: 1.6%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; white-space: nowrap; font-style: italic; font-size: 17px; color: #cdb98f; }
 #foot button { min-height: 40px; padding: 5px 13px 7px; border: 1.5px solid #cdb98f; border-radius: 3px; background: rgba(18, 12, 10, .7); color: var(--card); cursor: pointer; }
 #foot button:hover, #foot button:focus-visible { background: var(--straw); color: var(--ink); }
@@ -90,7 +90,7 @@ legend { font: 400 18px/1 "Ultra", Georgia, serif; padding: 0 10px 0 0; }
 .solo #touch button { border-color: var(--straw); max-width: 92px; } .solo[data-seat="1"] #touch button { border-color: #79c4c2; }
 .solo .left .call, .solo .right [data-act=B], .solo .right [data-act=L], .solo .right [data-act=R] { display: none; }
 .solo #touch .call { order: 2; max-width: 150px; } .solo .right { flex: .72 1 0; }
-.solo.front .left, .solo.front [data-act=J] { visibility: hidden; }          /* all there is to do is to pick it up */
+.solo.front [data-act=J], .solo.front [data-act=B], .solo.front:not(.choice) .left { visibility: hidden; }          /* all there is to do is to pick it up, and perhaps to choose */
 @media (max-width: 620px) {
   .solo #touch { flex-direction: row; }
   .solo .hand { display: grid; gap: 8px; } .solo .left { grid-template-columns: 1fr 1fr; } .solo .right { grid-template-columns: 1fr; } .solo .left [data-act=J], .solo .left [data-act=B] { order: -1; } .solo #touch button { width: 100%; max-width: none; height: 68px; } .solo #touch .call { max-width: none; }

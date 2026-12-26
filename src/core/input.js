@@ -57,6 +57,7 @@
     onKey(e, on) {
       const t = e.target;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && e.code !== 'Escape') return;       // it is for the box, not for the stage
+      if (on && t && t.tagName === 'BUTTON' && /^(Enter|NumpadEnter|Space)$/.test(e.code) && t.closest('.front #house')) return;                // before the play has begun, a button is a button. In the middle of it, somebody has only hit Tab
       if (e.ctrlKey || e.metaKey || e.altKey) { if (!on) this.down.delete(e.code); return; }
       const mine = this.owner(e.code);
       if (on && this.capture) {

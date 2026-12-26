@@ -33,7 +33,7 @@ test('on the telephone', live, async t => {
   const all = [], say = (name, f) => all.push(t.test(name, f));                 // all of them at once, each at an exchange of its own
 
   say('two people meet, and hear each other', async () => {
-    const x = await exchange(0, { slow: 10 }), [h, g] = await both([x.url]); assert.deepStrictEqual(h.starts.length, 1); assert.strictEqual(h.starts[0].again, false); assert.ok(h.starts[0].rtt >= 15 && h.starts[0].rtt < 1500, 'rtt ' + h.starts[0].rtt); assert.strictEqual(g.starts.length, 0);
+    const x = await exchange(0, { slow: 10 }), [h, g] = await both([x.url]); assert.deepStrictEqual(h.starts.length, 1); assert.strictEqual(h.starts[0].known, false); assert.ok(h.starts[0].rtt >= 15 && h.starts[0].rtt < 1500, 'rtt ' + h.starts[0].rtt); assert.strictEqual(g.starts.length, 0);
     h.line.send('begin', { a: 1 }); g.line.send('keys', ['x', 2]); await until('something to be heard', () => h.heard.length && g.heard.length); assert.deepStrictEqual(h.heard[0], ['keys', ['x', 2]]); assert.deepStrictEqual(g.heard[0], ['begin', { a: 1 }]);
     assert.strictEqual(h.line.pass, g.line.pass); assert.ok(h.line.pass.length > 20); await over(x, h, g);
   });
@@ -44,7 +44,7 @@ test('on the telephone', live, async t => {
 
   say('a third person is told that the line is taken, and gets it when it is free', async () => {
     const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]), c = await ring([x.url], { number: n }); await until('taken', () => c.has('taken')); assert.strictEqual(h.starts.length, 1); assert.strictEqual(h.line.state, 'up'); assert.ok(!g.has('moved'));
-    g.line.close(); await until('the host hears it', () => h.has('bye')); await until('then the third one', () => h.starts.length === 2 && c.line.state === 'up', 9000); assert.strictEqual(h.starts[1].again, false); assert.notStrictEqual(h.line.pass, g.line.pass); await over(x, h, c);
+    g.line.close(); await until('the host hears it', () => h.has('bye')); await until('then the third one', () => h.starts.length === 2 && c.line.state === 'up', 9000); assert.strictEqual(h.starts[1].known, false); assert.notStrictEqual(h.line.pass, g.line.pass); await over(x, h, c);
   });
 
   say('somebody with another copy of the rules is not let in, and both of them are told', async () => {
@@ -55,17 +55,45 @@ test('on the telephone', live, async t => {
 
   say('either of them reloads the page, and is known again', async () => {
     const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('the guest has the password', () => g.line.pass); const pass = g.line.pass; g.line.shut(); const g2 = await ring([x.url], { number: n, pass, last: () => 77 });
-    await until('the guest is back', () => h.starts.length === 2); assert.deepStrictEqual([h.starts[1].again, h.starts[1].after], [true, 77]); assert.strictEqual(h.line.pass, pass); assert.ok(!h.has('bye')); await until('and hears them', () => g2.line.state === 'up');
-    h.line.shut(); const h2 = await ring([x.url], { number: n, host: true, pass }); await until('the host is back', () => h2.starts.length === 1, 12000); assert.deepStrictEqual([h2.starts[0].again, h2.starts[0].after], [true, 77]); h2.line.send('begin', 5); await until('and is heard', () => g2.heard.some(l => l[1] === 5)); await over(x, h2, g2);
+    await until('the guest is back', () => h.starts.length === 2); assert.deepStrictEqual([h.starts[1].known, h.starts[1].after], [true, 77]); assert.strictEqual(h.line.pass, pass); assert.ok(!h.has('bye')); await until('and hears them', () => g2.line.state === 'up');
+    h.line.shut(); const h2 = await ring([x.url], { number: n, host: true, pass }); await until('the host is back', () => h2.starts.length === 1, 12000); assert.deepStrictEqual([h2.starts[0].known, h2.starts[0].after], [true, 77]); h2.line.send('begin', 5); await until('and is heard', () => g2.heard.some(l => l[1] === 5)); await over(x, h2, g2);
   });
 
   say('the same person in a second window takes the call there, and the first window is told', async () => {
-    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); const g2 = await ring([x.url], { number: n, pass: g.line.pass }); await until('moved', () => g.has('moved')); await until('up', () => g2.line.state === 'up' && h.starts.length === 2); assert.strictEqual(h.starts[1].again, true); await wait(1500); assert.strictEqual(h.starts.length, 2, 'they go on taking it from each other'); await over(x, h, g2);
+    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); const g2 = await ring([x.url], { number: n, pass: g.line.pass }); await until('moved', () => g.has('moved')); await until('up', () => g2.line.state === 'up' && h.starts.length === 2); assert.strictEqual(h.starts[1].known, true); await wait(1500); assert.strictEqual(h.starts.length, 2, 'they go on taking it from each other'); await over(x, h, g2);
+  });
+
+  say('somebody who has only the number does not get the seat of somebody whose telephone has gone dark for half a minute', async () => {
+    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); const pass = g.line.pass; g.line.shut(); h.line.peer.heard -= 30000; const c = await ring([x.url], { number: n }); await until('taken', () => c.has('taken')); assert.strictEqual(h.starts.length, 1);
+    const g2 = await ring([x.url], { number: n, pass }); await until('back in their own seat', () => h.starts.length === 2 && g2.line.state === 'up'); assert.strictEqual(h.starts[1].known, true); g2.line.shut(); h.line.peer.heard -= 50000; await until('nobody has come back, and somebody else may try', () => h.starts.length === 3 && c.line.state === 'up', 9000); assert.strictEqual(h.starts[2].known, false); await over(x, h, c);
+  });
+
+  say('after a laptop has been asleep its boards are dead, and it finds that out in seconds', async () => {
+    const x = await exchange(0, { slow: 5 }), y = await exchange(0, { slow: 5 }), [h, g] = await both([x.url, y.url]); await until('both boards', () => g.line.ex.up.length === 2 && h.line.ex.up.length === 2); const guest = l => [...l.topics].some(t => t.endsWith('/a')); x.hang(guest); y.hang(guest); g.line.ex.clock -= 60000; const t = Date.now(); g.heard.length = 0;
+    await until('it hears the host again', () => { h.line.send('keys', 1); return g.heard.length; }, 6500); assert.ok(Date.now() - t > 1000); assert.strictEqual(h.starts.length, 1); await over([x, y], h, g);
+  });
+
+  say('if the boards that one of them thinks best do not reach the other one, the rest are used before anybody has noticed', async () => {
+    const x = await exchange(0, { slow: 5 }), y = await exchange(0, { slow: 10 }), z = await exchange(0, { slow: 60 }), [h, g] = await both([x.url, y.url, z.url]); await until('all the boards', () => h.line.ex.best.length === 3 && g.line.ex.best.length === 3); let last = Date.now(), gap = 0, n = 0; g.line.o.hear = () => { gap = Math.max(gap, Date.now() - last); last = Date.now(); n++; };
+    const say = setInterval(() => { h.line.send('keys', 1); g.line.send('keys', 1); }, 50); await wait(800); assert.ok(gap < 400, 'before anything had happened: ' + gap); gap = 0; const guest = l => [...l.topics].some(t => t.endsWith('/a')); x.hang(guest); y.hang(guest); await wait(5000); clearInterval(say); gap = Math.max(gap, Date.now() - last); assert.ok(gap < 2400 && n > 20, `the guest heard nothing for ${gap} ms`); await over([x, y, z], h, g);
+  });
+
+  say('what was said by an old page of theirs is worth nothing, even with the ring that went before it', async () => {
+    const notes = [], x = await exchange(0, { slow: 5, see: (topic, data) => notes.push([topic, Buffer.from(data)]) }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); for (let i = 0; i < 8; i++) { g.line.send('keys', ['old', i]); await wait(70); } const old = notes.slice(), pass = g.line.pass; g.line.shut();
+    const g2 = await ring([x.url], { number: n, pass }); await until('the new page has the line', () => h.starts.length === 2 && g2.line.state === 'up'); h.heard.length = 0;
+    const ws = new WebSocket(x.url, 'mqtt'); ws.binaryType = 'arraybuffer'; await new Promise(r => { ws.onopen = r; }); ws.send(M.hello('mallory')); await wait(50); for (let k = 0; k < 2; k++) { for (const [topic, data] of old) ws.send(M.leave(topic, new Uint8Array(data))); await wait(500); }
+    assert.strictEqual(h.starts.length, 2, 'an old page took the line'); assert.ok(!g2.has('moved')); assert.ok(!h.heard.length, 'something old was heard'); assert.strictEqual(g2.line.state, 'up'); g2.line.send('keys', 'new'); await until('the new page is still heard', () => h.heard.some(l => l[1] === 'new')); ws.close(); await over(x, h, g2);
+  });
+
+  say('nobody can keep the line busy by playing old rings to it', async () => {
+    const notes = [], x = await exchange(0, { slow: 20, see: (topic, data) => { if (data[0] === 1) notes.push([topic, Buffer.from(data)]); } }), [h0, g0, n] = await both([x.url]); g0.line.shut(); h0.line.shut(); for (let i = 0; i < 12; i++) { const g = await ring([x.url], { number: n }); await until('a ring', () => notes.length > i + 1); g.line.shut(); } const old = notes.slice(); assert.ok(old.length > 12);
+    const ws = new WebSocket(x.url, 'mqtt'); ws.binaryType = 'arraybuffer'; await new Promise(r => { ws.onopen = r; }); ws.send(M.hello('mallory')); let k = 0; const play = setInterval(() => { const [topic, data] = old[k++ % old.length]; ws.send(M.leave(topic, new Uint8Array(data))); }, 25);
+    const h = await ring([x.url], { number: n, host: true }); await wait(600); const g = await ring([x.url], { number: n }), t = Date.now(); await until('through, all the same', () => h.starts.length && g.line.state === 'up', 4000); assert.ok(k > 20 && Date.now() - t < 4000); await wait(400); clearInterval(play); assert.strictEqual(h.starts.length, 1); ws.close(); await over(x, h, g);
   });
 
   say('whoever hangs up, the other one is told; the number stays good', async () => {
     const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); h.line.close(); await until('the guest hears it', () => g.has('bye')); assert.ok(g.line.over);
-    const [h2, g2] = await both([x.url]); g2.line.close(); await until('the host hears it', () => h2.has('bye')); await until('and waits again', () => h2.line.state === 'waiting'); const g3 = await ring([x.url], { number: h2.line.number }); await until('and is rung again', () => h2.starts.length === 2 && g3.line.state === 'up'); assert.ok(n); await over(x, h2, g3);
+    const [h2, g2] = await both([x.url]); g2.line.close(); await until('the host hears it', () => h2.has('bye')); await until('and waits again', () => h2.line.state === 'waiting'); const g3 = await ring([x.url], { number: h2.line.number }), t = Date.now(); await until('and is rung again', () => h2.starts.length === 2 && g3.line.state === 'up', 9000); assert.ok(Date.now() - t > 2500, 'there was no time to say that this was enough'); assert.ok(n); await over(x, h2, g3);
   });
 
   say('one exchange is deaf, one is full, one is not there at all, and one loses every third note: they meet all the same', async () => {
@@ -99,9 +127,9 @@ test('on the telephone', live, async t => {
 test('a page out of sight has hardly a clock, and can be rung up all the same', { skip: live.skip }, async () => {
   const x = await exchange(0, { slow: 5 }), n = number(), h = await ring([x.url], { number: n, host: true }); await until('waiting', () => h.line.state === 'waiting'); clearInterval(h.line.timer); clearInterval(h.line.ex.timer); const was = globalThis.document; let g; globalThis.document = { hidden: true };
   try {
-    const b = h.line.ex.boards[0], later = ms => { b.seen -= ms; b.pinged -= ms; b.beat(); }; for (let i = 0; i < 3; i++) { later(61000); const seen = b.seen; assert.ok(b.up, 'it was dropped for having been silent for a minute'); await until('an answer', () => b.seen > seen); } assert.strictEqual(x.told.calls, 1);
+    const b = h.line.ex.boards[0], later = ms => { b.seen -= ms; b.pinged -= ms; b.due -= ms; b.beat(); }; for (let i = 0; i < 3; i++) { later(61000); const seen = b.seen; assert.ok(b.up, 'it was dropped for having been silent for a minute'); await until('an answer', () => b.seen > seen); } assert.strictEqual(x.told.calls, 1);
     g = await ring([x.url], { number: n }); await until('they are through', () => h.starts.length && g.line.state === 'up', 3000); h.line.send('begin', 1); h.line.send('keys', 2); await until('both of the things it had to say', () => g.heard.length === 2, 1000);
-    x.o.deaf = true; later(61000); assert.ok(b.up); later(21000); assert.ok(!b.up, 'it was asked, and has not answered');
+    x.o.deaf = true; later(61000); assert.ok(b.up); later(9000); assert.ok(!b.up, 'it was asked, and has not answered'); x.o.deaf = false; await until('it is there again, and no timer was needed for that', () => b.up, 600);
   } finally { globalThis.document = was; await over(x, h, g); }
 });
 

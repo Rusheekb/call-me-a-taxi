@@ -8,12 +8,12 @@
 
   class UI {
     constructor(game) {
-      this.game = game; this.open = false; this.held = new Set();
+      this.game = game; this.open = false; this.deaf = 0; this.held = new Set();
       window.addEventListener('blur', () => { this.held.clear(); this.undo = null; });          // whatever is let go elsewhere, nobody tells us
       this.root = document.getElementById('door'); this.panel = document.getElementById('panel');
       document.getElementById('menu').addEventListener('click', () => this.toggle()); document.getElementById('ring').addEventListener('click', () => { G.audio.start(); if (G.lobby) G.lobby.door(); });
       /* The second half of a double click is not an answer to whatever has come up under it. */
-      this.panel.addEventListener('click', e => { if (e.detail > 1 && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
+      this.panel.addEventListener('click', e => { if ((e.detail > 1 || performance.now() < this.deaf) && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
       /* On the card for writing, the arrows go to the words that lie ready. */
       document.getElementById('write').addEventListener('keydown', e => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code]; if (!by || e.target === this.writing && /Left|Right/.test(e.code)) return; e.preventDefault(); this.walk(by, e.currentTarget); });
       this.touch(); this.rest();
@@ -26,7 +26,7 @@
     toggle(on) { G.input.capture = null; this.page = null; this.open = on === undefined ? !this.open : on; this.root.hidden = !this.open; for (const id of ['house', 'touch']) document.getElementById(id).inert = this.open; document.getElementById('menu').setAttribute('aria-expanded', this.open); this.game.pause(this.open); if (this.open) this.main(); else { G.input.letGo(); (this.writing || document.getElementById('stage')).focus(); } }
     /* The same page again, with something changed on it, stays where it was. */
     show(title, ...kids) {
-      const same = this.page === title, top = same ? this.root.scrollTop : 0, i = same ? this.list().indexOf(document.activeElement) : 0; this.page = title; G.input.capture = null;
+      const same = this.page === title, top = same ? this.root.scrollTop : 0, i = same ? this.list().indexOf(document.activeElement) : 0; this.page = title; this.root.setAttribute('aria-label', title); G.input.capture = null;
       this.panel.replaceChildren(el('h2', {}, title), ...kids.flat().filter(Boolean)); const l = this.list(), f = l[i] || l[0]; if (f) f.focus({ preventScroll: same }); this.root.scrollTop = top;
     }
     list(home) { return [...(home || this.panel).querySelectorAll('button:not([disabled]), input, select')]; }
@@ -39,21 +39,25 @@
       if (a.tagName === 'SELECT') { a.selectedIndex = (a.selectedIndex + by + a.options.length) % a.options.length; a.dispatchEvent(new Event('change')); return true; }
       return false;
     }
-    main() {
-      const g = this.game, d = g.d, def = d.def || {}, two = g.two;
+    /* Every button here means what it said when it was drawn: this scene, these parts. On two devices the other one may be at the same page, and may have been quicker.
+       done, text: what they have just done, if that is why it is drawn again. */
+    main(done, text) {
+      const g = this.game, d = g.d, def = d.def || {}, two = g.two, i = d.index, turn = two ? two.turn ^ 1 : 0;
       this.show('The stage door',
-        el('p', { class: 'dim' }, def.act ? `You are in ${g.actName(def.act) ? '“' + g.actName(def.act) + '”' : def.title.toLowerCase()}.` : 'The house is not open yet.', two ? ` You are ${NAME[two.seat]}, and ${two.them} is on the line. ${G.lobby ? G.lobby.how : ''}` : ''),
+        el('p', { class: 'dim' }, def.act ? `You are in ${g.actName(def.act) ? '“' + g.actName(def.act) + '”' : def.title.toLowerCase()}.` : 'The house is not open yet.', two ? el('span', { id: 'others' }, this.others) : ''), text ? el('p', { class: 'say', role: 'status' }, text) : null,
         el('div', { class: 'stack' },
           el('button', { onclick: () => this.toggle(false) }, 'Go on'),
           d.cue ? el('button', { onclick: () => { g.tell('ask'); this.toggle(false); } }, 'Ask the prompter for a hint') : null,
-          def.act ? el('button', { onclick: () => { this.toggle(false); g.tell('again'); } }, 'Start this scene again') : null,
-          def.act ? el('button', { onclick: () => { this.toggle(false); g.tell('skip'); } }, 'Skip this scene. Nobody will mention it.') : null,
+          def.act ? el('button', { disabled: done === 'again', onclick: () => { this.toggle(false); g.tell('again', i); } }, 'Start this scene again') : null,
+          def.act ? el('button', { disabled: done === 'skip', onclick: () => { this.toggle(false); g.tell('skip', i); } }, 'Skip this scene. Nobody will mention it.') : null,
           el('button', { onclick: () => this.order() }, 'The running order'),
           el('button', { onclick: () => this.settings() }, 'Settings and keys'),
-          two ? el('button', { onclick: () => { this.toggle(false); g.tell('swap'); } }, `Change parts. ${two.them} for you, ${NAME[two.seat]} for them.`) : null,
+          two ? el('button', { disabled: done === 'swap', onclick: () => { this.toggle(false); g.tell('swap', turn); } }, `Change parts. ${two.them} for you, ${NAME[two.seat]} for them.`) : null,
           G.lobby ? el('button', { onclick: () => (two ? G.lobby.leave() : G.lobby.door()) }, two ? 'Hang up' : G.lobby.line ? 'The telephone' : 'Play on two devices') : null,
           document.fullscreenEnabled ? el('button', { onclick: () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } }, document.fullscreenElement ? 'Leave full screen' : 'Full screen') : null));
     }
+    /* Who is here, and who is at the other end, as far as anybody can tell. */
+    get others() { const t = this.game.two, l = G.lobby, off = l && l.news || t.news; return ` You are ${NAME[t.seat]}${off ? '. ' + off : `, and ${t.them} is on the line. ${l ? l.how : ''}`}`; }
     order() {
       const g = this.game, far = g.two ? g.two.far : g.far;
       this.show('The running order',
@@ -140,14 +144,17 @@
     /* ---- the other one, at the other end ---- */
     /* Under the two telephones, before anything has begun: there may be only one person here. */
     foot(on) { const f = document.getElementById('foot'); if (f.hidden === on) f.hidden = !on; document.body.classList.toggle('front', this.game.d.index === 0); }          // front: still in front of the curtain
+    /* There is something to choose on the title, and it is for whoever is sitting here to choose it. */
+    choice(on) { if (on !== this.choosing) { this.choosing = on; document.body.classList.toggle('choice', on); } }
     /* A strip at the top of the picture. news: for as long as it is true. note: for a few seconds. */
-    news(text) { if (text === this.fresh) return; this.fresh = text; this.strip(); }
+    news(text) { if (text === this.fresh) return; this.fresh = text; this.strip(); const p = document.getElementById('others'); if (p && this.game.two) p.textContent = this.others; }
     note(text) { this.noted = text; clearTimeout(this.noteT); this.noteT = setTimeout(() => { this.noted = ''; this.strip(); }, 4500); this.strip(); }
     strip() { document.getElementById('news').textContent = this.fresh || this.noted || ''; }
     /* They have done something to the evening, and here it happens as well. It would be odd not to say so. */
-    told(what, theirs) {
-      const t = this.game.two, was = NAME[t.seat]; if (what === 'swap') { this.note(`You are ${was} now.`); return; } if (!theirs) return;
-      this.note({ again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.`, bring: `${t.them} had kept the place. On you go.` }[what] || '');
+    told(what, theirs, x) {
+      const t = this.game.two, text = what === 'swap' ? `${theirs ? 'The other one would like to change parts. ' : ''}You are ${NAME[t.seat]} now.` : theirs && { hints: `${t.them} would like hints ${{ 0: 'only if asked', 1: 'when you need them', 2.2: 'early' }[x]}.`, again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.`, bring: `${t.them} had kept the place. On you go.` }[what]; if (!text) return; this.note(text);
+      /* Perhaps the two of them have agreed on it, and this one is at the same page with a finger on the same button. Once is enough. */
+      if (theirs && this.open && this.page === 'The stage door') { const on = document.activeElement.textContent; this.deaf = performance.now() + 600; this.main(what, text); const l = this.list(); (l.find(b => b.textContent === on) || l[0]).focus({ preventScroll: true }); }
     }
     /* The evening begins, on both devices, and the telephone is put away. */
     joined() { if (G.lobby) G.lobby.away(); }

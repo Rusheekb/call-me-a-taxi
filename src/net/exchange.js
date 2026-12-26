@@ -6,6 +6,7 @@
   'use strict';
   /* Anybody with a board of their own can put it here. All of them must be the same for both players. */
   G.EXCHANGES = G.EXCHANGES || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  G.unseen = () => !!globalThis.document && document.hidden;          // then a timer may take a minute
   const LONG = 65536, now = () => performance.now(), ascii = s => Uint8Array.from(s, c => c.charCodeAt(0) & 127);
 
   /* ---- as much of MQTT 3.1.1 as two people on the telephone need ---- */
@@ -43,25 +44,29 @@
     }
     lost() {
       const ws = this.ws, wait = Math.min(15000, 700 * 2 ** this.tries++) * (0.7 + 0.6 * Math.random()); this.ws = null; this.up = false; this.rtt = null; clearTimeout(this.timer);
-      if (ws) try { ws.close(); } catch (e) { /* it never opened */ } if (!this.over) this.timer = setTimeout(() => this.open(), wait); this.o.news();
+      if (ws) try { ws.close(); } catch (e) { /* it never opened */ } if (this.over) return; if (G.unseen() && this.tries < 4) this.open(); else this.timer = setTimeout(() => this.open(), wait); this.o.news();
     }
     put(data) { if (this.up && this.ws.readyState === 1 && this.ws.bufferedAmount < LONG) this.ws.send(M.leave(this.o.speakAt, data)); }
     /* Every second or so; but only once a minute, if the page is out of sight and the browser is saving its strength. So it is not the silence that counts, but a question without an answer. */
-    beat() { if (!this.up) return; const t = now(), asked = this.pinged > this.seen; if (t - (asked ? this.pinged : this.seen) < 20000) return; if (asked) this.lost(); else { this.pinged = t; this.ws.send(M.ping()); } }
+    beat() { if (!this.up) return; const t = now(); if (this.pinged > this.seen) { if (t > this.due) this.lost(); } else if (t - this.seen > 20000) this.ask(8000); }
+    /* Are you still there? They have this long to say so. */
+    ask(ms) { const t = now(); if (!(this.pinged > this.seen)) { this.pinged = t; this.due = t + ms; this.ws.send(M.ping()); } else this.due = Math.min(this.due, t + ms); }
     close() { this.over = true; if (this.up) try { this.ws.send(M.bye()); } catch (e) { /* then not */ } this.lost(); }
   }
 
   /* All of them together. o: hearAt, speakAt: the two addresses; hear(bytes, board); news(): one has come or gone. */
   class Exchange {
-    constructor(o) { this.boards = []; const b = Object.assign({}, o, { news: () => { if (this.boards.length) o.news(); } }); this.boards = G.EXCHANGES.map(url => new Board(url, b)); this.last = now(); this.timer = setInterval(() => { for (const x of this.boards) x.beat(); if (this.up.length) this.last = now(); }, 1000); }
+    constructor(o) { this.boards = []; const b = Object.assign({}, o, { news: () => { if (this.boards.length) o.news(); } }); this.boards = G.EXCHANGES.map(url => new Board(url, b)); this.last = now(); this.clock = Date.now(); this.timer = setInterval(() => this.beat(), 1000); }
+    /* If the last second took five, this device has been asleep. */
+    beat() { const c = Date.now(), slept = c - this.clock > 5000; this.clock = c; if (slept) this.wake(); for (const x of this.boards) x.beat(); if (this.up.length) this.last = now(); }
     get up() { return this.boards.filter(b => b.up); }
     /* Nobody at all, and all of them have been tried. */
     get dead() { return !this.up.length && (this.boards.every(b => b.tries > 1) || now() - this.last > 9000); }
     /* Those that go all the way to the other one and back, the quickest first. */
     get best() { return this.up.filter(b => b.rtt !== null).sort((a, b) => a.rtt - b.rtt); }
     put(data) { for (const b of this.boards) b.put(data); }
-    /* The device has been asleep, and does not know yet that nobody is holding the other end. */
-    wake() { const t = now(); for (const b of this.boards) if (!b.over && (b.up ? t - b.seen > 25000 : b.ws === null)) { b.tries = 0; b.lost(); clearTimeout(b.timer); b.open(); } }
+    /* The device has been asleep, and does not know yet that nobody is holding the other end. Or it has gone quiet, and we would like to know whether that is them or us. */
+    wake() { for (const b of this.boards) if (b.over) continue; else if (b.up) b.ask(2500); else if (b.ws === null) { b.tries = 0; clearTimeout(b.timer); b.open(); } }
     close() { clearInterval(this.timer); for (const b of this.boards) b.close(); }
   }
 

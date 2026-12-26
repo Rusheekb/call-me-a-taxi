@@ -11,7 +11,7 @@
     constructor() {
       this.canvas = document.getElementById('stage'); this.view = new G.View(this.canvas);
       this.saved = this.load(); this.d = new G.Director({ help: {} }); this.d.game = this; this.two = null; this.paused = false; this.acc = 0; this.then = 0;
-      G.input.load(this.saved.keys); G.input.attach(window);
+      G.input.load(this.saved.keys); G.input.attach(window); window.addEventListener('storage', e => this.also(e));
       this.ui = new G.UI(this); this.apply();
       G.input.listeners.push((kind, e) => this.heard(kind, e));
       window.addEventListener('keydown', e => { if (!this.ui.writing || this.ui.open) this.ui.key(e, true); }); window.addEventListener('keyup', e => this.ui.key(e, false));
@@ -21,6 +21,8 @@
       this.size();
     }
     load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* no storage: play on without */ } const u = usual(); if (!s || s.v !== 1) return u; s.set = Object.assign(u.set, s.set); s.set.vol = Object.assign(usual().set.vol, s.set.vol); s.set.own = Object.assign(usual().set.own, s.set.own); return Object.assign(u, s); }
+    /* The same play in another window: what is kept there is kept here, or the last one to write would write the other one's evening away. */
+    also(e) { if (e.key !== KEY || !e.newValue) return; try { const s = JSON.parse(e.newValue); if (s.v === 1) for (const k of ['far', 'evening', 'line', 'phone']) this.saved[k] = s[k]; } catch (x) { /* nothing to read */ } }
     save() { this.saved.keys = G.input.save(); try { localStorage.setItem(KEY, JSON.stringify(this.saved)); } catch (e) { /* no storage */ } }
     apply() { const s = this.saved.set, two = this.two, linger = two ? two.linger : s.linger; G.input.solo = two ? two.seat : null; G.input.easy = s.own.latch; this.ui.seats(G.input.solo); this.view.textScale = s.text; this.view.calm = s.calm; this.d.help.hints = two ? two.help.hints : s.hints; this.d.help.linger = linger; if (this.d.world) this.d.world.help.linger = linger; for (const k in s.vol) G.audio.setVolume(k, s.vol[k]); document.body.classList.toggle('calm', s.calm); }
     size() { const box = document.getElementById('house'), r = box.getBoundingClientRect(); this.view.size(r.width, r.height, window.devicePixelRatio || 1); }
@@ -34,7 +36,7 @@
     get evening() { return this.two ? this.two.evening : this.saved.evening; }
     set evening(e) { if (e) e = Object.assign(copy(e), { when: Date.now() }); if (this.two) this.two.evening = this.saved.line = e; else this.saved.evening = e; }
     /* What this device has to go on with, and where that is. On two devices either of them may have something, and only they can bring it: see `bring` in net/two.js. */
-    get book() { const { line, evening } = this.saved, when = e => (e && e.when) || 0; return this.two && when(line) >= when(evening) && line || evening; }
+    get book() { const { line, evening } = this.saved, when = e => (e && e.when) || 0, at = e => (e ? G.sceneAt(e.scene) : -1); return this.two && line && !(when(evening) > when(line) && at(evening) > at(line)) ? line : evening; }          // the one from the last call, unless they have got further than that since, on one device
     get place() { const e = this.book; return e ? Math.max(0, G.sceneAt(e.scene)) : 0; }
     get places() { const n = this.place; return this.two ? this.two.places : { edie: n, gus: n }; }
     goOn(who) { const t = this.two; if (!t) this.resume(); else if (t.seat === (who === 'gus' ? 1 : 0)) t.say('bring', copy(this.book)); }
@@ -61,7 +63,7 @@
     begun(on) { const t = this.two; this.d = new G.Director({ help: {} }); this.d.game = this; this.ui.joined(); this.paused = this.ui.open; if (t.evening) this.d.restore(copy(t.evening)); this.d.keep = this.d.world; this.apply(); if (on) this.resume(); else this.go(0); }
     card(o, mine, done) { if (mine) this.ui.write(Object.assign({}, o, { done })); else this.ui.wait(o); }
     wrote() { this.ui.unwrite(); }
-    told(what, theirs) { this.ui.told(what, theirs); }
+    told(what, theirs, x) { this.ui.told(what, theirs, x); }
     /* Hung up. Whatever this device had of its own is still there. */
     alone() { this.unwrite(); this.two = null; this.ui.news(''); this.d = new G.Director({ help: {} }); this.d.game = this; if (this.saved.evening) this.d.restore(copy(this.saved.evening)); this.d.keep = this.d.world; this.apply(); this.save(); this.go(0); }
 
@@ -135,7 +137,7 @@
     }
     /* The same, on two devices. */
     double(gap) {
-      const t = this.two, v = this.view; t.run(gap); this.hush(); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(G.lobby && G.lobby.news || t.news);
+      const t = this.two, v = this.view, p = this.d.title && this.d.title.pick; t.run(gap); if (t.dry > 0) G.input.readPads(false); this.hush(); this.ui.choice(!!p && p.by[['edie', 'gus'][t.seat]] > 1); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(G.lobby && G.lobby.news || t.news);
       if (this.hold && this.d.def.bare) v.blank(); else v.draw(this.d, stop ? 1 : t.acc / TICK, stop ? 0 : gap / TICK);
     }
     tick() { const [a, b] = G.input.read(this.d.world); this.play(a, b, this.view.busy); }
