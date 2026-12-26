@@ -84,6 +84,13 @@ test('on the telephone', live, async t => {
     play = false; c.line.shut(); h.line.peer.heard -= 9000; const d = await ring([x.url], { number: n }); await until('at once', () => h.starts.length === 4 && d.line.state === 'up', 3000); await over(x, h, d);
   });
 
+  say('a page that nobody is looking at takes nobody’s seat, and does not keep one from somebody who is looking', async () => {
+    let play = false, out = false; const x = await exchange(0, { slow: 5 }), hidden = p => { const say = p.line.atDoor.bind(p.line); p.line.atDoor = (door, m) => say(door, Object.assign(m, { out: 1 })); }, [h, g, n] = await both([x.url], { on: () => play, out: () => out }); await until('the password', () => g.line.pass); const pass = g.line.pass;
+    const y = await ring([x.url], { number: n }); await until('taken', () => y.has('taken')); assert.strictEqual(h.starts.length, 1); out = true; await until('whoever is looking has it', () => h.starts.length === 2 && y.line.state === 'up', 3000); out = false; play = true;          // his telephone; and the first page lies about on another table
+    hidden(g); g.line.peer.heard -= 20000; await wait(2600); assert.strictEqual(h.starts.length, 2, 'the old page has taken it back'); h.line.peer.heard -= 20000; await wait(1300); assert.strictEqual(h.starts.length, 2, 'as soon as he was away for a moment'); assert.strictEqual(y.line.state, 'up');
+    delete g.line.atDoor; g.line.peer.heard -= 20000; await until('but if somebody looks at it, it was theirs two minutes ago', () => h.starts.length === 3 && g.line.state === 'up', 4000); await over(x, h, g, y);
+  });
+
   say('one of them comes back with another copy, in the middle of the evening, and both of them hear of it', async () => {
     const x = await exchange(0, { slow: 5 }); await Promise.all([false, true].map(async host => {
       const [h, g, n] = await both([x.url], { on: () => true }); await until('the password', () => g.line.pass); const pass = g.line.pass, gone = host ? h : g, stays = host ? g : h; gone.line.shut(); await wait(100); stays.line.peer.heard -= 9000;

@@ -67,7 +67,7 @@
   class Line {
     /* number, word, host, rules: which copy of the rules this page has, if it knows; pass: what the two of them agreed on before one of them reloaded the page.
        last(): the last beginning this device has seen. start({ after, known, rtt }): for the host, when both are there; known: it is the one who was here before. hear(what, x): something about the evening.
-       on(): for the host: is there a play going on, that a seat should be kept in? news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, late, moved. keep(): there is something new to remember. */
+       For the host, on(): is there a play going on, that a seat should be kept in? out(): is whoever has the other seat looking at something else? news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, late, moved. keep(): there is something new to remember. */
     constructor(o) {
       this.o = o; this.number = o.number; this.word = o.word || ''; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.old = ''; this.oldTill = 0; this.state = ''; this.no = ''; this.noAt = 0; this.peer = null; this.callers = new Map(); this.met = []; this.shy = 0; this.deaf = this.lame = -9999; this.over = false; this.busy = false; this.ex = null;
       this.n = Math.floor(Math.random() * 1e6); this.slot = new Map(); this.sent = -99; this.rang = -9999; this.hope = Date.now(); this.direct = new Direct(this); this.look();
@@ -96,8 +96,15 @@
     }
     async atDoor(door, x) { const b = await seal(door, this.from, x); if (!this.over) this.ex.put(b); }
     /* The guest rings, and goes on ringing. */
-    async ring() { const e = this.o.last ? this.o.last() : 0; await this.atDoor(this.doors[0], { v: V, rules: this.o.rules, me: this.me, pub: this.pub, e, proof: this.pass ? await digest(this.pass + this.pub) : '' }); }
-    /* The host hears it. Whoever was here before can come back at any time; anybody else only while there is nobody, or when there has been nobody for a good while.
+    async ring() { const e = this.o.last ? this.o.last() : 0; await this.atDoor(this.doors[0], { v: V, rules: this.o.rules, me: this.me, pub: this.pub, e, out: G.unseen() ? 1 : 0, proof: this.pass ? await digest(this.pass + this.pub) : '' }); }
+    /* May this caller sit down, although there is somebody in the seat, or was a moment ago? Whoever has it now can come back at any time (1), and whoever had it before them for a minute or two (2);
+       but a page that nobody is looking at takes nobody's seat. It may have been forgotten, on another device, and its owner is the one who is sitting there.
+       Anybody else must wait until there has been nobody for a good while; or, if there is no play yet, until whoever is there looks at something else. */
+    free(p, known, out) {
+      const ago = now() - p.heard, on = !!this.o.on && this.o.on(); if (ago > (on && !p.left ? 45000 : 8000)) return true;
+      return known === 1 ? !out || ago > 3000 : !out && (known === 2 || !on && !!this.o.out && this.o.out());
+    }
+    /* The host hears it.
        A caller is only a caller until they have said something with the new key. Anybody who watches the boards can play an old ring back to us, as often as they like:
        then there is one more name in the book, and it never says anything, because what it said last time was said with another key. */
     async knock(m, door) {
@@ -105,7 +112,7 @@
       if (q) { if (q.key && t - q.told > 150) { q.told = t; await this.pickUp(q); } return; } if (t < this.shy) return;
       if (m.v !== V || m.rules && this.o.rules && m.rules !== this.o.rules) { if (!(p && p.up && t - p.heard < 5000)) { this.no = 'copy'; this.noAt = t; this.look(); } await this.atDoor(door, { v: V, you: m.me, no: 'copy' }); return; }
       this.met = this.met.filter(x => t - x < 1000); if (this.met.length > 20) return; this.met.push(t); this.callers.set(id, {}); if (this.callers.size > 24) this.callers.delete(this.callers.keys().next().value);
-      const known = !m.proof ? 0 : m.proof === await digest(this.pass + m.pub) ? 1 : this.old && t < this.oldTill && m.proof === await digest(this.old + m.pub) ? 2 : 0; if (p && p === this.peer && p.up && !known && now() - p.heard < (this.o.on && this.o.on() && !p.left ? 45000 : 8000)) { this.callers.delete(id); await this.atDoor(door, { v: V, you: m.me, no: 'taken' }); return; }
+      const known = !m.proof ? 0 : m.proof === await digest(this.pass + m.pub) ? 1 : this.old && t < this.oldTill && m.proof === await digest(this.old + m.pub) ? 2 : 0; if (p && p === this.peer && p.up && !this.free(p, known, !!m.out)) { this.callers.delete(id); await this.atDoor(door, { v: V, you: m.me, no: 'taken' }); return; }
       const n = await this.meet(m.me, m.pub, G.token(16)).catch(() => null); if (!this.callers.has(id)) return; if (!n) { this.callers.delete(id); return; }
       n.after = whole(m.e); n.known = known; n.door = door; n.told = now(); this.callers.set(id, n); await this.pickUp(n);
     }
@@ -138,8 +145,10 @@
     took(x, board) {
       const p = this.peer; if (!p || this.over) return; p.heard = now(); this.hope = Date.now(); p.left = false; if (!p.up || this.state !== 'up') { p.up = true; this.look(); }
       const [what, a, b] = x;
-      if (what === 'ping') { if (typeof a === 'number') { if (board) this.sealed(p, [board], 'pong', a); else this.direct.put(['pong', a]); } if (!this.host && text(b, 40) && b !== this.pass) { this.pass = b; if (this.o.keep) this.o.keep(); } }
-      else if (what === 'pong') { const ms = now() - a; if (ms >= 0 && ms < 20000) { if (board) { board.rtt = board.rtt === null ? ms : board.rtt * 0.6 + ms * 0.4; board.at = now(); } p.rtt = ms; if (this.host && !p.begun) { p.begun = true; this.o.start({ after: p.after, known: !!p.known, rtt: ms }); } } }
+      if (what === 'ping') {
+        const q = board || this.direct, t = now(); if (typeof a === 'number' && !(t - q.answeredAt < 100)) { q.answeredAt = t; if (board) this.sealed(p, [board], 'pong', a); else this.direct.put(['pong', a]); }          // after a minute's sleep there are a hundred of them, all at once
+        if (!this.host && text(b, 40) && b !== this.pass) { this.pass = b; if (this.o.keep) this.o.keep(); }
+      } else if (what === 'pong') { const ms = now() - a; if (ms >= 0 && ms < 20000) { if (board) { board.rtt = board.rtt === null ? ms : board.rtt * 0.6 + ms * 0.4; board.at = now(); } p.rtt = ms; if (this.host && !p.begun) { p.begun = true; this.o.start({ after: p.after, known: !!p.known, rtt: ms }); } } }
       else if (what === 'sdp') this.direct.sdpFrom(a, b).catch(() => this.direct.fail());
       else if (what === 'two') { if (board && b & 1) this.deaf = now(); if (b & 2) this.lame = now(); if (Array.isArray(a)) for (const y of a.slice(0, 4)) if (Array.isArray(y)) this.o.hear(y[0], y[1]); }
       else if (what === 'bye') this.gone(); else if (what === 'moved' && !this.host) { this.shut(); this.state = 'moved'; this.o.news('moved'); }

@@ -145,6 +145,7 @@
       if (this.hold[i] && this.idle > 900) return `${this.them}’s scenery isn’t up yet.`;
       return this.dry > 700 ? `Waiting for ${this.them}…` : '';
     }
+    get out() { return !!this.s && !!(this.s.theirFlags & AWAY); }
     get quiet() { return this.door[0] || this.door[1] || this.dry > 1200; }
   }
   Two.f = new Float64Array(1); Two.u = new Uint32Array(Two.f.buffer);

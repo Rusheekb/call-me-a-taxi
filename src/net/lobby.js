@@ -112,7 +112,7 @@
     /* ---- the line ---- */
     async call(number, host, pass, word) {
       this.putDown(); const mine = this.calling = {}; this.since = this.began = now(); this.at = Date.now() + Math.random(); if (this.rules === undefined) this.rules = await copy('force-cache'); if (this.calling !== mine) return;
-      this.partner(host); let l = null; l = this.line = new G.Line({ number, word, host, pass, rules: this.rules, last: () => (this.two && this.two.e) || (this.was && this.was.e) || 0, hear: (what, x) => { if (this.two) this.two.hear(what, x); }, start: o => this.start(o), on: () => !!this.game.two && this.game.two === this.two && this.game.d.index > 0, keep: () => this.remember(), news: s => { if (l && this.line === l) this.heard(s); } });
+      this.partner(host); let l = null; l = this.line = new G.Line({ number, word, host, pass, rules: this.rules, last: () => (this.two && this.two.e) || (this.was && this.was.e) || 0, hear: (what, x) => { if (this.two) this.two.hear(what, x); }, start: o => this.start(o), on: () => !!this.game.two && this.game.two === this.two && this.game.d.index > 0, out: () => !!this.two && this.two.out, keep: () => this.remember(), news: s => { if (l && this.line === l) this.heard(s); } });
       this.calling = null; this.claim(); this.remember(); this.hall(); this.awake();
     }
     /* Whoever is going to be at the other end. */
