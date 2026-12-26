@@ -5,24 +5,24 @@
   if (!G.audio) G.audio = new Proxy({}, { get: () => () => {} });      // the band has not turned up
   const quiet = globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const copy = o => JSON.parse(JSON.stringify(o));
-  const usual = () => ({ v: 1, far: 0, evening: null, keys: null, set: { vol: { all: 0.9, music: 0.7, sfx: 0.85, voice: 0.85 }, text: 1, calm: !!quiet, hints: 1, linger: [0, 0] } });
+  const usual = () => ({ v: 1, far: 0, evening: null, line: null, keys: null, set: { vol: { all: 0.9, music: 0.7, sfx: 0.85, voice: 0.85 }, text: 1, calm: !!quiet, hints: 1, linger: [0, 0], own: { linger: 0, latch: false } } });          // line: the evening on two devices. own: what is set for one person alone at this one
 
   class Game {
     constructor() {
       this.canvas = document.getElementById('stage'); this.view = new G.View(this.canvas);
-      this.saved = this.load(); this.d = new G.Director({ help: {} }); this.d.game = this; this.paused = false; this.acc = 0; this.then = 0;
+      this.saved = this.load(); this.d = new G.Director({ help: {} }); this.d.game = this; this.two = null; this.paused = false; this.acc = 0; this.then = 0;
       G.input.load(this.saved.keys); G.input.attach(window);
       this.ui = new G.UI(this); this.apply();
       G.input.listeners.push((kind, e) => this.heard(kind, e));
       window.addEventListener('keydown', e => { if (!this.ui.writing || this.ui.open) this.ui.key(e, true); }); window.addEventListener('keyup', e => this.ui.key(e, false));
       this.canvas.addEventListener('pointerdown', () => { G.audio.start(); this.canvas.focus(); });
-      this.wide = innerWidth; window.addEventListener('resize', () => { if (Math.abs(innerWidth - this.wide) > 80) { this.wide = innerWidth; this.pace = null; this.view.fine = 1; } this.size(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { G.audio.pause(true); } else { this.then = 0; G.audio.pause(this.paused); } });
+      this.wide = innerWidth; window.addEventListener('resize', () => { if (Math.abs(innerWidth - this.wide) > 80) { this.wide = innerWidth; this.pace = null; this.view.fine = 1; } this.size(); }); document.addEventListener('visibilitychange', () => { this.then = 0; if (this.two) this.two.hide(document.hidden); this.hush(); });
       if (globalThis.ResizeObserver) new ResizeObserver(() => this.size()).observe(document.getElementById('house'));        // the touch buttons take some of the room
       this.size();
     }
-    load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* no storage: play on without */ } const u = usual(); if (!s || s.v !== 1) return u; s.set = Object.assign(u.set, s.set); s.set.vol = Object.assign(usual().set.vol, s.set.vol); return Object.assign(u, s); }
+    load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* no storage: play on without */ } const u = usual(); if (!s || s.v !== 1) return u; s.set = Object.assign(u.set, s.set); s.set.vol = Object.assign(usual().set.vol, s.set.vol); s.set.own = Object.assign(usual().set.own, s.set.own); return Object.assign(u, s); }
     save() { this.saved.keys = G.input.save(); try { localStorage.setItem(KEY, JSON.stringify(this.saved)); } catch (e) { /* no storage */ } }
-    apply() { const s = this.saved.set; this.view.textScale = s.text; this.view.calm = s.calm; this.d.help.hints = s.hints; this.d.help.linger = s.linger; if (this.d.world) this.d.world.help.linger = s.linger; for (const k in s.vol) G.audio.setVolume(k, s.vol[k]); document.body.classList.toggle('calm', s.calm); }
+    apply() { const s = this.saved.set, two = this.two, linger = two ? two.linger : s.linger; G.input.solo = two ? two.seat : null; G.input.easy = s.own.latch; this.ui.seats(G.input.solo); this.view.textScale = s.text; this.view.calm = s.calm; this.d.help.hints = two ? two.help.hints : s.hints; this.d.help.linger = linger; if (this.d.world) this.d.world.help.linger = linger; for (const k in s.vol) G.audio.setVolume(k, s.vol[k]); document.body.classList.toggle('calm', s.calm); }
     size() { const box = document.getElementById('house'), r = box.getBoundingClientRect(); this.view.size(r.width, r.height, window.devicePixelRatio || 1); }
 
     /* The bill, as the menus show it. */
@@ -30,30 +30,51 @@
     actName(n) { const a = this.acts().find(x => x.act === n); return a ? a.title : ''; }
     /* Where a scene is, in words: "from “Rooms to Let”". */
     whereabouts(i) { const def = G.SCENES[i], a = def && (this.actName(def.act) || def.title); return a ? 'from “' + a + '”' : 'from where you were'; }
-    resume() { const e = this.saved.evening, i = e ? G.sceneAt(e.scene) : -1; if (i < 1) { this.fresh(); return; } this.d.reset(); this.d.restore(e); this.d.keep = this.d.world; this.go(i); }
+    /* What there is of an evening. The one on two devices is kept apart, on both of them: nobody's own is written over by somebody else's. */
+    get evening() { return this.two ? this.two.evening : this.saved.evening; }
+    set evening(e) { if (e) e = Object.assign(copy(e), { when: Date.now() }); if (this.two) this.two.evening = this.saved.line = e; else this.saved.evening = e; }
+    resume() { const e = this.evening, i = e ? G.sceneAt(e.scene) : -1; if (i < 1) { this.fresh(); return; } this.d.reset(); this.d.restore(copy(e)); this.d.keep = this.d.world; this.go(i); }
 
-    begin(i) { this.ui.unwrite(); this.view.reset(); this.d.done = false; this.d.world = this.d.keep || null; this.d.def = null; this.d.open(i, true); this.lastAct = null; this.arrived(); }
+    begin(i) { this.unwrite(); this.view.reset(); this.d.done = false; this.d.world = this.d.keep || null; this.d.def = null; this.d.open(i, true); this.lastAct = null; this.arrived(); }
     /* Start at any scene. An act begins with its card; anywhere else, the curtain goes up when the scenery is ready. */
-    go(i) { const def = G.SCENES[i], d = this.d, own = !!(def.bill || def.bare); d.curtain = 0; d.curtainTo = own ? 0 : 1; d.sheet = null; d.fade = 0; this.begin(i); this.hold = !def.bill && i > 0; }
-    retry() { this.ui.unwrite(); this.view.reset(); this.d.retry(); this.apply(); }
-    skip() { const d = this.d; this.ui.unwrite(); d.memo.skipped = (d.memo.skipped || 0) + 1; d.curtain = 1; d.curtainTo = 1; d.sheet = null; d.next(); if (d.done) this.over(); else this.arrived(); }
+    go(i) { const def = G.SCENES[i], d = this.d, own = !!(def.bill || def.bare); d.curtain = 0; d.curtainTo = own ? 0 : 1; d.sheet = null; d.fade = 0; this.begin(i); this.hold = !def.bill && i > 0; if (this.two) this.two.curtain(this.hold); }
+    retry() { this.unwrite(); this.view.reset(); this.d.retry(); this.apply(); }
+    skip() { const d = this.d; this.unwrite(); d.memo.skipped = (d.memo.skipped || 0) + 1; d.curtain = 1; d.curtainTo = 1; d.sheet = null; d.next(); if (d.done) this.over(); else this.arrived(); }
     /* The house is dark. The next pair starts with nothing remembered but the settings. */
-    over() { this.saved.evening = null; this.d = new G.Director({ help: this.d.help }); this.d.game = this; this.save(); this.go(0); }
-    fresh() { this.saved.evening = null; this.d = new G.Director({ help: this.d.help }); this.d.game = this; this.save(); this.go(1); }
+    over() { this.evening = null; this.d = new G.Director({ help: this.d.help }); this.d.game = this; this.save(); this.go(0); }
+    fresh() { this.evening = null; this.d = new G.Director({ help: this.d.help }); this.d.game = this; this.save(); this.go(1); }
+    unwrite() { this.ui.unwrite(); if (this.two) this.two.card = null; }
+
+    /* What can be done to the evening from outside it. On two devices it is said down the line, and happens on both of them at once. */
+    tell(what, x) { if (this.two) this.two.say(what, x); else this.obey(what, x); }
+    obey(what, x) { if (what === 'go') this.go(x); else if (what === 'again') this.retry(); else if (what === 'skip') this.skip(); else if (what === 'top') this.fresh(); else if (what === 'ask') this.d.ask(); }
+    /* For net/two.js, which plays one evening on two devices. */
+    get far() { return this.saved.far || 0; }
+    get linger() { return this.saved.set.own.linger; }
+    get busy() { return !!this.view.busy; }
+    keys(seat) { return G.input.alone(this.d.world, seat, this.two.s.delay); }
+    begun(on) { const t = this.two; this.d = new G.Director({ help: {} }); this.d.game = this; this.ui.joined(); this.paused = this.ui.open; if (t.evening) this.d.restore(copy(t.evening)); this.d.keep = this.d.world; this.apply(); if (on) this.resume(); else this.go(0); }
+    card(o, mine, done) { if (mine) this.ui.write(Object.assign({}, o, { done })); else this.ui.wait(o); }
+    wrote() { this.ui.unwrite(); }
+    told(what, theirs) { this.ui.told(what, theirs); }
+    /* Hung up. Whatever this device had of its own is still there. */
+    alone() { this.unwrite(); this.two = null; this.ui.news(''); this.d = new G.Director({ help: {} }); this.d.game = this; if (this.saved.evening) this.d.restore(copy(this.saved.evening)); this.d.keep = this.d.world; this.apply(); this.save(); this.go(0); }
 
     heard(kind, e) {
       if (kind === 'key') {
-        G.audio.start(); const ui = this.ui, free = !ui.open && !ui.writing && e.seat < 0; if (e.code === 'Escape' || e.code === 'KeyP' && free) { ui.toggle(); return true; } if (e.code === 'KeyH' && free) { this.d.ask(); return true; }
+        G.audio.start(); const ui = this.ui, free = !ui.open && !ui.writing && e.seat < 0; if (e.code === 'Escape' || e.code === 'KeyP' && free) { ui.toggle(); return true; } if (e.code === 'KeyH' && free) { this.tell('ask'); return true; }
         if (ui.writing && !ui.open && !ui.pen) return ui.early(e);
         if (ui.writing && !ui.open && (e.key.trim().length === 1 || !document.getElementById('write').contains(document.activeElement))) ui.writing.focus(); return ui.open || ui.writing ? 'page' : false; }          // a letter is for the box, wherever the light is
       if (kind === 'start') { this.ui.toggle(); return true; }
       /* On the card for writing: not the pad of whoever has their eyes shut, and nobody's once there is something on it. */
       if (kind === 'pad') { const ui = this.ui; G.audio.start(); if (ui.open || ui.writing && !ui.typed && !(ui.shut && ui.shut === ['edie', 'gus'][e.seat])) ui.pad(e.m, e.up); }
-      if (kind === 'padjoin' && this.d.index > 0) this.d.pop(G.input.pads.includes(null) ? `${e.seat ? 'Gus' : 'Edie'} has the gamepad. All the keys are ${e.seat ? 'Edie' : 'Gus'}’s now.` : 'One each. Mind the wires.', 240);
+      if (kind === 'padjoin' && this.two) this.ui.note('The gamepad is yours. So are the keys.'); else if (kind === 'padjoin' && this.d.index > 0) this.d.pop(G.input.pads.includes(null) ? `${e.seat ? 'Gus' : 'Edie'} has the gamepad. All the keys are ${e.seat ? 'Edie' : 'Gus'}’s now.` : 'One each. Mind the wires.', 240);
       if (kind === 'padlost' && !this.ui.open) this.ui.toggle(true);
       return false;
     }
-    pause(on) { this.paused = on; G.audio.pause(on); if (!on) this.then = 0; }
+    pause(on) { this.paused = on; if (this.two) this.two.say('door', on); this.hush(); if (!on) this.then = 0; }
+    /* The band stops when nobody is looking, when the menu is open, and when the other end of the line keeps us waiting. */
+    hush() { G.audio.pause(document.hidden || (this.two ? this.two.quiet : this.paused)); }
 
     /* While a card is up, draw what the act will need, a picture at a time. */
     warm() {
@@ -97,7 +118,8 @@
       G.audio.pump(); if (document.hidden) return; this.heed();
       const d = this.d, v = this.view; v.busy = !!(this.todo && this.todo.length);
       if (v.busy) this.bake();
-      if (this.hold && !v.busy) this.hold = false;
+      if (this.hold && !v.busy) { this.hold = false; if (this.two) this.two.say('up', this.two.goes); }
+      if (this.two) { this.double(gap); return; }
       if (!this.paused && !this.ui.writing && !this.hold) {
         this.acc += gap; let n = 0;
         while (this.acc >= TICK && n < 5) { this.acc -= TICK; n++; this.tick(); }
@@ -106,18 +128,26 @@
       if (!v.busy && !this.hold) this.keepUp(gap);
       if (this.hold && d.def.bare) v.blank(); else v.draw(d, this.paused ? 1 : this.acc / TICK, this.paused ? 0 : gap / TICK);
     }
-    tick() {
-      const d = this.d; this.view.before(d); const was = d.index; const [a, b] = G.input.read(d.world);
-      const hold = this.view.busy && d.sheet ? G.BTN.C | G.BTN.J : 0;          // not until the scenery is up
+    /* The same, on two devices. */
+    double(gap) {
+      const t = this.two, v = this.view; t.run(gap); this.hush(); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(t.news);
+      if (this.hold && this.d.def.bare) v.blank(); else v.draw(this.d, stop ? 1 : t.acc / TICK, stop ? 0 : gap / TICK);
+    }
+    tick() { const [a, b] = G.input.read(this.d.world); this.play(a, b, this.view.busy); }
+    /* One tick of the evening, and what it looks and sounds like. */
+    play(a, b, busy) {
+      const d = this.d, was = d.index; this.view.before(d);
+      const hold = busy && d.sheet ? G.BTN.C | G.BTN.J : 0;          // not until the scenery is up
       d.step(a & ~hold, b & ~hold); this.view.after(d); if (G.foley) G.foley(d.events, d.world, d);
       if (d.index !== was) this.arrived();
       if (d.done) this.over();
     }
     arrived() {
       const d = this.d, i = d.index; this.apply(); if (!(this.view.d && this.view.d.def && d.def.act === this.lastAct)) { this.lastAct = d.def.act; this.warm(); }
-      if (d.def.last) { this.saved.far = Math.max(this.saved.far || 0, i); this.saved.evening = null; this.save(); }      // it is over: next time, from the top
+      if (this.two) this.two.far = Math.max(this.two.far, i);
+      if (d.def.last) { this.saved.far = Math.max(this.saved.far || 0, i); this.evening = null; this.save(); }      // it is over: next time, from the top
       if (d.def.save === false) return;
-      this.saved.far = Math.max(this.saved.far || 0, i); this.saved.evening = d.snapshot(); this.save();
+      this.saved.far = Math.max(this.saved.far || 0, i); this.evening = d.snapshot(); this.save();
     }
   }
 
@@ -128,7 +158,7 @@
     /* If a new version of this page arrives while they are playing, it opens at the scene they were in. */
     let begun = false; const start = kept => {
       if (begun) return; begun = true; if (kept && kept.saved && kept.saved.v === 1) { g.saved = kept.saved; G.input.load(g.saved.keys); g.apply(); }
-      if (g.saved.evening) g.d.restore(g.saved.evening);
+      if (g.saved.evening) g.d.restore(copy(g.saved.evening));
       g.d.keep = g.d.world; const at = q.get('scene') ? G.sceneAt(q.get('scene')) : 0;
       if (q.get('open')) g.d.curtain = g.d.curtainTo = 1;
       if (kept && kept.on && g.saved.evening) g.resume(); else g.begin(Math.max(0, at)); if (q.get('open')) g.d.curtain = g.d.curtainTo = 1;

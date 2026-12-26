@@ -38,7 +38,7 @@
       d.sfx('engaged', { on: true });
 
       /* Somebody has been here before. */
-      const g = d.game, kept = g && g.saved && g.saved.evening, at = kept ? G.sceneAt(kept.scene) : -1;
+      const g = d.game, kept = g && g.evening, at = kept ? G.sceneAt(kept.scene) : -1;
       if (at > 1) {
         s.pick = { at: 0, from: g.whereabouts(at) }; let n = 0;
         yield () => { n++; for (const who of WHO) { if (d.hit(who, L)) { s.pick.at = 0; d.emit('flick', {}); } if (d.hit(who, R)) { s.pick.at = 1; d.emit('flick', {}); } } return n > 20 && WHO.some(who => d.hit(who, C)); };

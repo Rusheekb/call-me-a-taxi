@@ -335,10 +335,10 @@
       const who = yield* this.shutEyes(shut), s = this.sheet; s.stage = 'write';
       const got = yield* this.write(Object.assign({ shut }, o)); this.sheet = null; this.emit('chosen', { who }); yield 16; return got;
     }
-    /* Ask for a few words of writing. With nobody at a page to type them, the first suggestion will do. */
+    /* Ask for a few words of writing. With nobody at a page to type them, the first suggestion will do. On two devices only one of them gets the card. */
     *write(o) {
-      let got = null; const ui = this.game && this.game.ui;
-      if (ui) ui.write(Object.assign({}, o, { done: v => { got = v; } })); else got = (o.list && o.list[0]) || '…';
+      let got = null; const g = this.game, desk = g && (g.two || g.ui);
+      if (desk) desk.write(Object.assign({}, o, { done: v => { got = v; } })); else got = (o.list && o.list[0]) || '…';
       yield () => got !== null; return got;
     }
 

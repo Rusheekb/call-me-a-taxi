@@ -1,6 +1,7 @@
 /* input.js: keys, gamepads and touch, turned into one small number per player per tick.
    Seat 0 is Edie (left half of the keyboard), seat 1 is Gus (right half).
-   Keys are read by position (event.code), so other keyboard layouts work too. */
+   Keys are read by position (event.code), so other keyboard layouts work too.
+   When the other one is at the other end of a telephone line, everything here belongs to one person: both halves, any gamepad, every button. */
 (function (G) {
   'use strict';
   const B = G.BTN;
@@ -31,6 +32,9 @@
       this.capture = null;            // set while a key is being rebound
       this.lastPads = {};
       this.robot = null;              // tests put two players here
+      this.solo = null;               // one person at this device: which seat they have
+      this.hand = [0, 0];             // and which half of the keys they use, for walking and for CALL
+      this.last = 'keys'; this.held = 0; this.stuck = false; this.since = 0; this.easy = false;          // what they touched last; their CALL, if it is press-on, press-off
     }
 
     attach(win) {
@@ -45,10 +49,10 @@
       this.nav = win.navigator;
     }
     tell(kind, detail) { let used = false; for (const f of this.listeners) used = f(kind, detail) || used; return used; }
-    letGo() { this.down.clear(); this.touch = [0, 0]; this.tapped = [0, 0]; this.lock = [false, false]; }
+    letGo() { this.down.clear(); this.touch = [0, 0]; this.tapped = [0, 0]; this.lock = [false, false]; this.stuck = false; }
 
     /* A thumb on one of the buttons on the screen. */
-    thumb(seat, act, on) { if (on) { this.touch[seat] |= B[act]; this.tapped[seat] |= B[act]; } else this.touch[seat] &= ~B[act]; }
+    thumb(seat, act, on) { if (on) this.last = 'touch'; if (on) { this.touch[seat] |= B[act]; this.tapped[seat] |= B[act]; } else this.touch[seat] &= ~B[act]; }
 
     onKey(e, on) {
       const t = e.target;
@@ -66,7 +70,7 @@
       if (on) {
         if (!e.repeat) {
           this.down.add(e.code);
-          if (mine) { const s = this.seatFor(mine.seat); this.tapped[s] |= B[mine.act]; this.used[s] = 'keys'; }
+          if (mine) { const s = this.seatFor(mine.seat); this.tapped[s] |= B[mine.act]; this.used[s] = this.last = 'keys'; this.hand[mine.act === 'C' ? 1 : 0] = mine.seat; }
         }
       } else this.down.delete(e.code);
     }
@@ -107,7 +111,7 @@
           seat = this.pads[1] === null ? 1 : this.pads[0] === null ? 0 : -1;
           if (seat >= 0) { this.pads[seat] = pad.index; this.tell('padjoin', { seat, pad: pad.index }); }
         }
-        if (seat >= 0) { raw[seat] |= m; if (m) this.used[seat] = 'pad'; if (news) this.tell('pad', { seat, m: hit.m, up: hit.up }); }
+        if (seat >= 0) { raw[seat] |= m; if (m) this.used[seat] = this.last = 'pad'; if (news) this.tell('pad', { seat, m: hit.m, up: hit.up }); }
         else if (claim === false && news) this.tell('pad', { seat, m: hit.m, up: hit.up });          // nobody's yet, but it can work the menu
       }
       return raw;
@@ -142,6 +146,17 @@
       return raw;
     }
 
+    /* The same for one person who has it all. lag: how many ticks go by before a key counts, so how long a word may take to be there. */
+    alone(world, seat, lag) {
+      if (this.robot) return this.robot(world)[seat];
+      const pads = this.readPads(); let raw = pads[0] | pads[1] | this.tapped[0] | this.tapped[1] | this.touch[0] | this.touch[1]; this.tapped = [0, 0];
+      for (const half of this.keys) for (const [a] of ACTIONS) if (half[a].some(c => this.down.has(c))) raw |= B[a];
+      if ((raw & B.L) && (raw & B.R)) raw &= ~(B.L | B.R); if (!this.easy) return raw;
+      const pressed = raw & B.C & ~this.held, p = world && world.players && world.players[seat]; this.held = raw; this.since++;
+      if (pressed) { this.stuck = !this.stuck; this.since = 0; } else if (this.since > (lag || 0) + 2 && p && !p.call && !(world.holds && world.holds(p.id))) this.stuck = false;
+      return this.stuck ? raw | B.C : raw & ~B.C;
+    }
+
     bind(seat, act, code) {
       if (!code || NEVER.test(code)) return false;
       const old = this.keys[seat][act][0];
@@ -155,14 +170,15 @@
     resetKeys() { this.keys = clone(DEFAULT_KEYS); }
     /* What to print on a prompt for this seat. */
     label(seat, act) {
+      if (this.solo !== null) return seat !== this.solo || this.last === 'touch' ? TOUCHNAMES[act] : this.last === 'pad' ? PADNAMES[act] : keyName(this.keys[this.hand[act === 'C' ? 1 : 0]][act][0]);          // of the other one's keys we know nothing but what they do
       if (this.used[seat] === 'pad' && this.pads[seat] !== null) return PADNAMES[act];
       if (this.used[seat] === 'touch') return TOUCHNAMES[act];
       const half = this.pads[0] !== null && this.pads[1] === null ? 1 : seat;
       return keyName(this.keys[half][act][0]);
     }
-    keysOnly() { return this.used.every(u => u !== 'pad' && u !== 'touch') && !this.latch[0] && !this.latch[1]; }          // both on one keyboard, and holding
+    keysOnly() { return this.solo === null && this.used.every(u => u !== 'pad' && u !== 'touch') && !this.latch[0] && !this.latch[1]; }          // both on one keyboard, and holding
     /* How to get to the menu from where they are sitting. */
-    door() { return this.used.includes('pad') ? 'Press START' : this.used.includes('touch') ? 'Touch the three lines at the top' : 'Press ESC'; }
+    door() { const used = this.solo === null ? this.used : [this.last]; return used.includes('pad') ? 'Press START' : used.includes('touch') ? 'Touch the three lines at the top' : 'Press ESC'; }
     save() { return { keys: this.keys, latch: this.latch }; }
     load(d) {
       if (!d) return;

@@ -4,6 +4,8 @@
   'use strict';
   const el = (tag, attrs, ...kids) => { const n = document.createElement(tag); for (const k in attrs || {}) { if (k === 'class') n.className = attrs[k]; else if (k.startsWith('on')) n.addEventListener(k.slice(2), attrs[k]); else if (attrs[k] !== undefined && attrs[k] !== false) n.setAttribute(k, attrs[k] === true ? '' : attrs[k]); } for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) n.append(c); return n; };
 
+  const NAME = ['Edie', 'Gus'];
+
   class UI {
     constructor(game) {
       this.game = game; this.open = false; this.held = new Set();
@@ -25,7 +27,7 @@
     /* The same page again, with something changed on it, stays where it was. */
     show(title, ...kids) {
       const same = this.page === title, top = same ? this.root.scrollTop : 0, i = same ? this.list().indexOf(document.activeElement) : 0; this.page = title; G.input.capture = null;
-      this.panel.replaceChildren(el('h2', {}, title), ...kids.flat()); const l = this.list(), f = l[i] || l[0]; if (f) f.focus({ preventScroll: same }); this.root.scrollTop = top;
+      this.panel.replaceChildren(el('h2', {}, title), ...kids.flat().filter(Boolean)); const l = this.list(), f = l[i] || l[0]; if (f) f.focus({ preventScroll: same }); this.root.scrollTop = top;
     }
     list(home) { return [...(home || this.panel).querySelectorAll('button:not([disabled]), input, select')]; }
     /* On to the next button, or back to the one before; round and round. */
@@ -38,44 +40,52 @@
       return false;
     }
     main() {
-      const g = this.game, d = g.d, def = d.def || {};
+      const g = this.game, d = g.d, def = d.def || {}, two = g.two;
       this.show('The stage door',
-        el('p', { class: 'dim' }, def.act ? `You are in ${g.actName(def.act) ? '“' + g.actName(def.act) + '”' : def.title.toLowerCase()}.` : 'The house is not open yet.'),
+        el('p', { class: 'dim' }, def.act ? `You are in ${g.actName(def.act) ? '“' + g.actName(def.act) + '”' : def.title.toLowerCase()}.` : 'The house is not open yet.', two ? ` You are ${NAME[two.seat]}, and ${two.them} is on the line.` : ''),
         el('div', { class: 'stack' },
           el('button', { onclick: () => this.toggle(false) }, 'Go on'),
-          d.cue ? el('button', { onclick: () => { d.ask(); this.toggle(false); } }, 'Ask the prompter for a hint') : null,
-          def.act ? el('button', { onclick: () => { this.toggle(false); g.retry(); } }, 'Start this scene again') : null,
-          def.act ? el('button', { onclick: () => { this.toggle(false); g.skip(); } }, 'Skip this scene. Nobody will mention it.') : null,
+          d.cue ? el('button', { onclick: () => { g.tell('ask'); this.toggle(false); } }, 'Ask the prompter for a hint') : null,
+          def.act ? el('button', { onclick: () => { this.toggle(false); g.tell('again'); } }, 'Start this scene again') : null,
+          def.act ? el('button', { onclick: () => { this.toggle(false); g.tell('skip'); } }, 'Skip this scene. Nobody will mention it.') : null,
           el('button', { onclick: () => this.order() }, 'The running order'),
           el('button', { onclick: () => this.settings() }, 'Settings and keys'),
+          two ? el('button', { onclick: () => { this.toggle(false); g.tell('swap'); } }, `Change parts. ${two.them} for you, ${NAME[two.seat]} for them.`) : null,
+          G.lobby ? el('button', { onclick: () => (two ? G.lobby.leave() : G.lobby.door()) }, two ? 'Hang up' : 'Play on two devices') : null,
           document.fullscreenEnabled ? el('button', { onclick: () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } }, document.fullscreenElement ? 'Leave full screen' : 'Full screen') : null));
     }
     order() {
-      const g = this.game, far = g.saved.far || 0;
+      const g = this.game, far = g.two ? g.two.far : g.far;
       this.show('The running order',
         el('p', { class: 'dim' }, 'Start any item you have already reached.'),
-        el('ol', { class: 'bill' }, g.acts().map(a => { const ok = a.first <= far; return el('li', {}, el('button', { disabled: !ok, onclick: () => { this.toggle(false); g.go(a.first); } }, el('span', {}, ok ? a.title : '. . . . . .'), el('small', {}, ok ? a.sub : 'not yet'))); })),
+        el('ol', { class: 'bill' }, g.acts().map(a => { const ok = a.first <= far; return el('li', {}, el('button', { disabled: !ok, onclick: () => { this.toggle(false); g.tell('go', a.first); } }, el('span', {}, ok ? a.title : '. . . . . .'), el('small', {}, ok ? a.sub : 'not yet'))); })),
         el('div', { class: 'stack' },
-          el('button', { onclick: () => this.sure('Start the evening again from the top?', () => { g.fresh(); this.toggle(false); }) }, 'From the top'),
+          el('button', { onclick: () => this.sure('Start the evening again from the top?', () => { g.tell('top'); this.toggle(false); }) }, 'From the top'),
           el('button', { onclick: () => this.main() }, 'Back')));
     }
     sure(q, yes) { this.show(q, el('div', { class: 'stack' }, el('button', { onclick: yes }, 'Yes'), el('button', { onclick: () => this.order() }, 'No'))); }
     settings() {
-      const g = this.game, s = g.saved.set, A = G.audio;
+      const g = this.game, s = g.saved.set, A = G.audio, two = g.two;
       const slider = (label, key) => { const id = 'v-' + key; return el('label', { class: 'row', for: id }, el('span', {}, label), el('input', { id, type: 'range', min: 0, max: 100, value: Math.round(s.vol[key] * 100), oninput: e => { s.vol[key] = e.target.value / 100; A.setVolume(key, s.vol[key]); g.save(); } })); };
       const tick = (label, get, set, note) => { const i = el('input', { type: 'checkbox', onchange: e => { set(e.target.checked); g.apply(); g.save(); } }); i.checked = !!get(); return el('label', { class: 'row tick' }, i, el('span', {}, label, note ? el('small', {}, note) : null)); };
       const pick = (label, opts, get, set) => el('label', { class: 'row' }, el('span', {}, label), (() => { const n = el('select', { onchange: e => { set(+e.target.value); g.apply(); g.save(); } }, opts.map(([v, t]) => el('option', { value: v }, t))); n.value = String(get()); return n; })());
-      const seat = i => el('fieldset', {}, el('legend', {}, i ? 'Gus' : 'Edie'),
+      const keys = i => el('div', { class: 'keys' }, G.ACTIONS.map(([a, name]) => el('button', { onclick: e => { const b = e.currentTarget; b.textContent = 'press a key'; G.input.capture = code => { if (code) G.input.bind(i, a, code); g.save(); this.settings(); }; }, title: name }, el('small', {}, name), ' ', G.keyName(G.input.keys[i][a][0]))));
+      const seat = i => el('fieldset', {}, el('legend', {}, NAME[i]),
         tick('Words last a moment longer', () => s.linger[i], v => { s.linger[i] = v ? 18 : 0; }, 'When this player lets go of CALL.'),
         tick('CALL is press-on, press-off', () => G.input.latch[i], v => { G.input.latch[i] = v; }, 'No holding. Also helps if a keyboard drops keys.'),
         G.input.pads[i] === null ? null : el('div', { class: 'stack' }, el('button', { onclick: () => { G.input.putDown(i); this.settings(); } }, 'Put the gamepad down')),
-        el('div', { class: 'keys' }, G.ACTIONS.map(([a, name]) => el('button', { onclick: e => { const b = e.currentTarget; b.textContent = 'press a key'; G.input.capture = code => { if (code) G.input.bind(i, a, code); g.save(); this.settings(); }; }, title: name }, el('small', {}, name), ' ', G.keyName(G.input.keys[i][a][0])))));
+        keys(i));
+      /* One person, with everything at this device. */
+      const own = () => el('fieldset', {}, el('legend', {}, 'You'),
+        tick('Words last a moment longer', () => s.own.linger, v => { s.own.linger = v ? 18 : 0; two.say('me', [g.linger, g.far]); }, 'When you let go of CALL.'),
+        tick('CALL is press-on, press-off', () => s.own.latch, v => { s.own.latch = v; }, 'No holding.'),
+        el('p', {}, 'Use whichever keys you like. They are all yours:'), keys(0), keys(1));
       this.show('Settings and keys',
         el('fieldset', {}, el('legend', {}, 'Sound'), slider('Everything', 'all'), slider('The band', 'music'), slider('Effects', 'sfx'), slider('Voices', 'voice')),
-        el('fieldset', {}, el('legend', {}, 'Picture and words'), pick('Size of speech', [[1, 'usual'], [1.18, 'large'], [1.36, 'larger']], () => s.text, v => { s.text = v; }), tick('No shaking or flashing', () => s.calm, v => { s.calm = v; }), pick('Hints', [[1, 'when you need them'], [2.2, 'early'], [0, 'only if asked']], () => s.hints, v => { s.hints = v; })),
-        seat(0), seat(1),
-        el('fieldset', {}, el('legend', {}, 'Does your keyboard keep up?'), el('p', {}, 'Cheap keyboards lose keys when several are held. Hold these four at once:'), el('div', { class: 'check', id: 'check' }), el('p', { id: 'checksay', class: 'dim', 'aria-live': 'polite' }, 'If they do not all light, turn on press-on, press-off.')),
-        el('div', { class: 'stack' }, el('button', { onclick: () => { G.input.swapSeats(); s.linger.reverse(); g.save(); this.settings(); } }, 'Swap sides'), el('button', { onclick: () => { G.input.resetKeys(); g.save(); this.settings(); } }, 'Put the usual keys back'), el('button', { onclick: () => this.main() }, 'Back')));
+        el('fieldset', {}, el('legend', {}, 'Picture and words'), pick('Size of speech', [[1, 'usual'], [1.18, 'large'], [1.36, 'larger']], () => s.text, v => { s.text = v; }), tick('No shaking or flashing', () => s.calm, v => { s.calm = v; }), pick('Hints', [[1, 'when you need them'], [2.2, 'early'], [0, 'only if asked']], () => (two ? two.help.hints : s.hints), v => { s.hints = v; if (two) two.say('hints', v); })),
+        ...(two ? [own()] : [seat(0), seat(1)]),
+        two ? null : el('fieldset', {}, el('legend', {}, 'Does your keyboard keep up?'), el('p', {}, 'Cheap keyboards lose keys when several are held. Hold these four at once:'), el('div', { class: 'check', id: 'check' }), el('p', { id: 'checksay', class: 'dim', 'aria-live': 'polite' }, 'If they do not all light, turn on press-on, press-off.')),
+        el('div', { class: 'stack' }, two ? null : el('button', { onclick: () => { G.input.swapSeats(); s.linger.reverse(); g.save(); this.settings(); } }, 'Swap sides'), el('button', { onclick: () => { G.input.resetKeys(); g.save(); this.settings(); } }, 'Put the usual keys back'), el('button', { onclick: () => this.main() }, 'Back')));
       this.check();
     }
     check() {
@@ -103,18 +113,42 @@
     }
     touch() {
       const box = document.getElementById('touch'); let on = false;
-      window.addEventListener('touchstart', () => { if (on) return; on = true; box.hidden = false; document.body.classList.add('touching'); G.input.used = ['touch', 'touch']; this.game.size(); }, { passive: true });
+      window.addEventListener('touchstart', () => { if (on) return; on = true; box.hidden = false; document.body.classList.add('touching'); G.input.used = ['touch', 'touch']; G.input.last = 'touch'; this.game.size(); }, { passive: true });
       const press = (b, v) => { if (v) G.audio.start(); G.input.thumb(+b.dataset.seat, b.dataset.act, v); b.classList.toggle('on', v); };
       for (const b of box.querySelectorAll('button')) {
         const set = v => e => { e.preventDefault(); press(b, v); };
         b.addEventListener('pointerdown', e => { set(true)(e); try { b.setPointerCapture(e.pointerId); } catch (x) { /* fine */ } });
         /* Nobody lifts a thumb to turn round. If it slides on to another button of the same person, that one is pressed and this one is not. */
         b.addEventListener('pointermove', e => {
-          if (!b.hasPointerCapture(e.pointerId)) return; const at = document.elementFromPoint(e.clientX, e.clientY), n = at && at.closest('#touch button'); if (!n || n === b || n.dataset.seat !== b.dataset.seat) return;
+          if (!b.hasPointerCapture(e.pointerId)) return; const at = document.elementFromPoint(e.clientX, e.clientY), n = at && at.closest('#touch button'); if (!n || n === b || n.dataset.seat !== b.dataset.seat && G.input.solo === null) return;
           try { n.setPointerCapture(e.pointerId); } catch (x) { return; } press(b, false); press(n, true);
         });
         for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(k, set(false)); b.addEventListener('contextmenu', e => e.preventDefault());
       }
+    }
+    /* Whose buttons they are. For one person alone at this device there are fewer of them, and none has a name on it. */
+    seats(solo) {
+      document.body.classList.toggle('solo', solo !== null); const c = document.getElementById('stage');
+      for (const b of document.querySelectorAll('#touch button')) { const n = b.dataset.name || (b.dataset.name = b.getAttribute('aria-label')), t = solo === null ? n : n.replace(/^\w+ /, ''); if (b.getAttribute('aria-label') !== t) b.setAttribute('aria-label', t); }
+      const n = c.dataset.name || (c.dataset.name = c.getAttribute('aria-label')), t = solo === null ? n : `A toy theatre stage. You are ${NAME[solo]}. Walk with A and D or the arrow keys, jump with W or up, bow with S or down, and call with Space or Enter. Press Escape for the menu.`; if (c.getAttribute('aria-label') !== t) c.setAttribute('aria-label', t);
+    }
+
+    /* ---- the other one, at the other end ---- */
+    /* A strip at the top of the picture. news: for as long as it is true. note: for a few seconds. */
+    news(text) { if (text === this.fresh) return; this.fresh = text; this.strip(); }
+    note(text) { this.noted = text; clearTimeout(this.noteT); this.noteT = setTimeout(() => { this.noted = ''; this.strip(); }, 4500); this.strip(); }
+    strip() { document.getElementById('news').textContent = this.fresh || this.noted || ''; }
+    /* They have done something to the evening, and here it happens as well. It would be odd not to say so. */
+    told(what, theirs) {
+      const t = this.game.two, was = NAME[t.seat]; if (what === 'swap') { this.note(`You are ${was} now.`); return; } if (!theirs) return;
+      this.note({ again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.` }[what] || '');
+    }
+    /* The evening begins, on both devices, and the telephone is put away. */
+    joined() { if (G.lobby) G.lobby.away(); }
+    /* On a card that somebody else is writing on. */
+    wait(o) {
+      const box = document.getElementById('write'), them = this.game.two.them; this.waiting = true;
+      box.replaceChildren(el('p', { class: 'ask' }, o.shut ? `${them} is writing something down.` : o.ask), el('p', { class: 'dim' }, o.shut ? 'It isn’t for you. Not yet.' : `${them} has the pencil. If you have a better idea, say so.`)); box.hidden = false;
     }
     /* A line of writing, for the cards that ask for one. Returns nothing: calls back with the text. */
     write(o) {
@@ -125,7 +159,7 @@
       input.addEventListener('input', () => { this.typed = !!input.value.trim(); });
       /* Somebody is still leaning on a key when the card comes up. That is not writing. */
       input.addEventListener('keydown', e => { if (e.repeat && (e.code === 'Enter' || e.key.length === 1) || e.code === 'Space' && !input.value.trim()) e.preventDefault(); else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } });
-      box.replaceChildren(el('p', { class: 'ask' }, o.ask), ...(o.note ? [el('p', { class: 'dim' }, o.note)] : []), el('div', { class: 'line' }, input, el('button', { type: 'button', onclick: send }, 'That’s it')), el('div', { class: 'picks' }, (o.list || []).map(t => el('button', { type: 'button', onclick: () => done(t) }, t))));
+      box.replaceChildren(el('p', { class: 'ask' }, this.game.two ? o.ask.replace('next to you', 'at the other end') : o.ask), ...(o.note ? [el('p', { class: 'dim' }, o.note)] : []), el('div', { class: 'line' }, input, el('button', { type: 'button', onclick: send }, 'That’s it')), el('div', { class: 'picks' }, (o.list || []).map(t => el('button', { type: 'button', onclick: () => done(t) }, t))));
       box.hidden = false;
       /* They are running about when the card comes up, and that is not writing either. The pen comes out when their hands have been quiet for half a second. */
       const wait = n => { if (this.writing !== input || this.pen) return; this.still = G.input.down.size && n < 30 ? 0 : this.still + 1; if (this.still > 3) this.kept = ''; if (this.still > 5 || n > 40) input.focus(); else setTimeout(() => wait(n + 1), 100); };
@@ -138,7 +172,7 @@
       if (c) this.kept += c; return true;
     }
     /* The card goes away with nothing written on it: they have gone to another scene. */
-    unwrite() { if (!this.writing) return; const box = document.getElementById('write'); box.hidden = true; box.replaceChildren(); this.writing = null; G.input.letGo(); }
+    unwrite() { if (!this.writing && !this.waiting) return; const box = document.getElementById('write'); box.hidden = true; box.replaceChildren(); this.waiting = false; if (this.writing) G.input.letGo(); this.writing = null; }
   }
   G.UI = UI; G.el = el;
 })(globalThis.G = globalThis.G || {});
