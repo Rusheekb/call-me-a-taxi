@@ -11,6 +11,7 @@ body { background: var(--dark); color: var(--card); font: 19px/1.4 "IM Fell Engl
 .ready #wait { display: none; }
 #wait { position: absolute; margin: 0; font-style: italic; font-size: 24px; }
 #knock { position: absolute; left: 50%; bottom: 3.5%; transform: translateX(-50%); width: max-content; max-width: 92%; margin: 0; padding: 7px 18px 9px; background: var(--straw); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; text-align: center; pointer-events: none; z-index: 3; }
+.front #knock { bottom: 14%; }          /* there is a button at the bottom, and they are going to click where it says so */
 /* From the other end of the line, and only when there is something to say. It is always there, or a screen reader would miss it. */
 #news { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: max-content; max-width: min(620px, calc(100% - 116px)); margin: 0; padding: 5px 16px 7px; background: var(--straw); color: var(--ink); border: 2px solid var(--ink); border-radius: 3px; text-align: center; text-wrap: balance; line-height: 1.25; pointer-events: none; z-index: 4; }
 #news:empty { padding: 0; border: 0; }

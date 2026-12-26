@@ -16,7 +16,7 @@
   const framed = () => { try { return window.top !== window; } catch (e) { return true; } };
   /* Where anybody can find this play. The link for the other one goes there, unless this very page is a place they can come to. */
   const home = () => { const l = document.querySelector('link[rel=canonical]'); return l ? l.href : ''; }, short = u => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const address = n => (/^https?:$/.test(location.protocol) && !framed() ? location.origin + location.pathname : home()) + '#ring=' + n;
+  const address = (n, word) => (/^https?:$/.test(location.protocol) && !framed() ? location.origin + location.pathname : home()) + '#ring=' + n + (word ? '-' + word : '');
   const linked = () => (/^#ring=/.test(location.hash) ? G.Line.read(location.hash) : null);
 
   class Lobby {
@@ -34,12 +34,12 @@
     /* The page has just been opened. Perhaps we were in the middle of a call, or somebody has sent us here with a number. */
     enter() {
       let w = null; try { w = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) { /* then not */ } const n = linked();
-      if (this.able && w && typeof w.number === 'string' && G.Line.read(w.number) === w.number && (!n || n === w.number)) { this.was = w; this.tries = w.tries || 0; this.call(w.number, !!w.host, typeof w.pass === 'string' ? w.pass : ''); } else this.called();
+      if (this.able && w && typeof w.number === 'string' && G.Line.read(w.number) === w.number && (!n || n === w.number)) { this.was = w; this.tries = w.tries || 0; this.call(w.number, !!w.host, typeof w.pass === 'string' ? w.pass : '', G.Line.word(w.word)); } else this.called();
     }
     get phone() { const s = this.game.saved; return s.phone || (s.phone = {}); }
     remember() {
       const l = this.line, t = this.two, w = this.was || {}, on = !!t && t.e > 0; if (!l && this.calling) return;
-      const s = JSON.stringify(l ? { number: l.number, host: l.host, pass: l.pass, e: on ? t.e : w.e || 0, turn: on ? t.turn : w.turn || 0, on: on ? this.game.d.index > 0 : !!w.on, tries: this.tries } : null);
+      const s = JSON.stringify(l ? { number: l.number, word: l.word, host: l.host, pass: l.pass, e: on ? t.e : w.e || 0, turn: on ? t.turn : w.turn || 0, on: on ? this.game.d.index > 0 : !!w.on, hints: on ? t.help.hints : w.hints, tries: this.tries } : null);
       if (s === this.kept) return; this.kept = s; try { if (l) sessionStorage.setItem(KEY, s); else sessionStorage.removeItem(KEY); } catch (e) { /* no storage */ }
       if (l) this.last(l.host, Object.assign(JSON.parse(s), { when: Date.now() }));
     }
@@ -62,23 +62,24 @@
     }
     none() { const u = home(); this.show('The telephone', G.el('p', {}, 'This copy of the play has no telephone. The one at ', u ? G.el('a', { href: u, target: '_blank', rel: 'noopener' }, short(u)) : 'its own address', ' has. Go there, both of you, and one of you gets a number.'), this.stack(['Back', () => this.back()])); }
     /* Whoever waits to be rung up has the same number every time, like anybody else. */
-    wait() { const p = this.phone, n = p.mine = G.Line.read(p.mine || '') || G.Line.number(), w = this.was = this.cut(true, n); this.game.save(); G.audio.start(); this.call(n, true, w ? w.pass : ''); }
+    wait() { const p = this.phone, n = p.mine = G.Line.read(p.mine || '') || G.Line.number(), w = this.was = this.cut(true, n); p.word = G.Line.word(p.word) || G.token(16); this.game.save(); G.audio.start(); this.call(n, true, w ? w.pass : '', p.word); }
     /* Until they want another one: a number that too many people know, for instance. */
-    another() { this.phone.mine = G.Line.number(); this.changed = true; this.game.save(); this.call(this.phone.mine, true, ''); }
+    another() { const p = this.phone; p.mine = p.word = ''; this.last(true, null); this.changed = true; this.wait(); }
     dial(wrong) {
       const last = G.Line.read(this.phone.theirs || ''), input = G.el('input', { type: 'text', id: 'dial', inputmode: 'tel', autocomplete: 'off', spellcheck: 'false', maxlength: 200, enterkeyhint: 'go', placeholder: '472 9136' }); input.value = wrong || (last ? G.Line.spell(last) : '');
-      const ring = () => { const n = G.Line.read(input.value); if (n) this.ring(n); else this.dial(input.value); }; input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ring(); } });
+      const ring = () => { const n = G.Line.read(input.value); if (n) this.ring(n, input.value); else this.dial(input.value); }; input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ring(); } });
       this.show('Ring a number', G.el('label', { class: 'dial', for: 'dial' }, 'What’s the number?', input), G.el('p', { role: 'status' }, wrong !== undefined ? 'That isn’t one of ours. They have seven figures, and never begin with a nought or a one.' : last ? 'That’s the one from last time.' : ''), this.stack(['Ring it', ring], ['Back', () => this.door()])); input.focus(); input.select();
     }
-    ring(n) { this.phone.theirs = n; const w = this.was = this.cut(false, n); this.game.save(); G.audio.start(); this.call(n, false, w ? w.pass : ''); }
+    /* link: what the number came in, if it came in anything. A number from last time still has the word that was in the link then. */
+    ring(n, link) { const p = this.phone, w = this.was = this.cut(false, n); p.key = G.Line.word(link) || (p.theirs === n ? G.Line.word(p.key) : ''); p.theirs = n; this.game.save(); G.audio.start(); this.call(n, false, w ? w.pass : '', p.key); }
     /* Somebody has sent them a link. */
     called() {
-      const n = linked(); if (!n || this.line && this.line.number === n) return; if (!this.able) { this.none(); return; }
-      this.show('It’s for you', G.el('p', {}, `The telephone is ringing. Somebody at ${G.Line.spell(n)} would like you to be in a play with them. It takes two people, and about an hour.`), this.stack(['Answer it', () => this.ring(n)], ['Let it ring', () => { this.tidy(); this.ui.toggle(false); }]));
+      const n = linked(), link = location.hash; if (!n || this.line && this.line.number === n) return; if (!this.able) { this.none(); return; }
+      this.show('It’s for you', G.el('p', {}, `The telephone is ringing. Somebody at ${G.Line.spell(n)} would like you to be in a play with them. It takes two people, and about an hour.`), this.stack(['Answer it', () => this.ring(n, link)], ['Let it ring', () => { this.tidy(); this.ui.toggle(false); }]));
     }
     /* Waiting, at one end or the other. */
     hall() {
-      const l = this.line, el = G.el, link = address(l.number), field = el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'The link' }); field.addEventListener('focus', () => field.select());
+      const l = this.line, el = G.el, link = address(l.number, l.word), field = el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'The link' }); field.addEventListener('focus', () => field.select());
       const put = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(link); b.textContent = 'Copied'; } catch (x) { field.focus(); let ok = false; try { ok = document.execCommand('copy'); } catch (y) { /* by hand, then */ } b.textContent = ok ? 'Copied' : 'Copy it by hand'; } };
       const send = () => navigator.share({ title: 'Call me a taxi', text: 'It’s for you.', url: link }).catch(() => { /* they thought better of it */ });
       const fresh = this.changed; this.changed = false;
@@ -107,19 +108,19 @@
     }
 
     /* ---- the line ---- */
-    async call(number, host, pass) {
+    async call(number, host, pass, word) {
       this.putDown(); const mine = this.calling = {}; this.since = this.began = now(); this.at = Date.now() + Math.random(); if (this.wall) this.wall.postMessage({ line: number + host, at: this.at }); if (this.rules === undefined) this.rules = await copy('force-cache'); if (this.calling !== mine) return;
-      this.partner(host); let l = null; l = this.line = new G.Line({ number, host, pass, rules: this.rules, last: () => (this.two && this.two.e) || (this.was && this.was.e) || 0, hear: (what, x) => { if (this.two) this.two.hear(what, x); }, start: o => this.start(o), keep: () => this.remember(), news: s => { if (l && this.line === l) this.heard(s); } });
+      this.partner(host); let l = null; l = this.line = new G.Line({ number, word, host, pass, rules: this.rules, last: () => (this.two && this.two.e) || (this.was && this.was.e) || 0, hear: (what, x) => { if (this.two) this.two.hear(what, x); }, start: o => this.start(o), on: () => !!this.game.two && this.game.two === this.two && this.game.d.index > 0, keep: () => this.remember(), news: s => { if (l && this.line === l) this.heard(s); } });
       this.calling = null; this.remember(); this.hall(); this.awake();
     }
     /* Whoever is going to be at the other end. */
-    partner(host) { const t = this.two = new G.Two(this.game, { host, send: (what, x) => { if (this.line && this.two === t) this.line.send(what, x); } }); t.away = document.hidden; this.met = false; this.bell(false); }
+    partner(host) { const t = this.two = new G.Two(this.game, { host, before: !!this.was, send: (what, x) => { if (this.line && this.two === t) this.line.send(what, x); } }); t.away = document.hidden; this.met = false; this.bell(false); }
     /* For the host: they are both there. known: it is whoever was here before, and not somebody who has only heard the number. Then it is on from where they were.
        With anybody else it begins with the telephones, and what has been kept from another time stays here until somebody says so. */
     start(o) {
       const g = this.game, s = g.saved, t = this.two, w = this.was, delay = clamp(Math.ceil(o.rtt / 2 / (1000 / 60)) + 2, 3, 15);
       if (o.known && t.e) t.open({ on: g.two === t && g.d.index > 0, after: o.after, delay });
-      else if (o.known && w && w.e) t.open({ on: !!w.on, turn: w.turn ? 1 : 0, evening: s.line, far: s.far, hints: s.set.hints, after: Math.max(o.after, w.e), delay });          // the same, but this page has been reloaded
+      else if (o.known && w && w.e) t.open({ on: !!w.on, turn: w.turn ? 1 : 0, evening: s.line, far: s.far, hints: w.hints === undefined ? s.set.hints : w.hints, after: Math.max(o.after, w.e), delay });          // the same, but this page has been reloaded
       else { this.was = null; this.met = false; t.open({ on: false, turn: 0, far: s.far, hints: s.set.hints, after: o.after, delay }); }
     }
     heard(state) {

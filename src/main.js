@@ -20,7 +20,9 @@
       if (globalThis.ResizeObserver) new ResizeObserver(() => this.size()).observe(document.getElementById('house'));        // the touch buttons take some of the room
       this.size();
     }
-    load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* no storage: play on without */ } const u = usual(); if (!s || s.v !== 1) return u; s.set = Object.assign(u.set, s.set); s.set.vol = Object.assign(usual().set.vol, s.set.vol); s.set.own = Object.assign(usual().set.own, s.set.own); return Object.assign(u, s); }
+    load() { let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* no storage: play on without */ } return this.whole(s); }
+    /* What an older copy of the play has kept, and whatever it did not know about yet. */
+    whole(s) { const u = usual(), t = usual().set; if (!s || s.v !== 1) return u; const set = s.set || {}; return Object.assign(u, s, { set: Object.assign(u.set, set, { vol: Object.assign(t.vol, set.vol), own: Object.assign(t.own, set.own) }) }); }
     /* The same play in another window: what is kept there is kept here, or the last one to write would write the other one's evening away. */
     also(e) { if (e.key !== KEY || !e.newValue) return; try { const s = JSON.parse(e.newValue); if (s.v === 1) for (const k of ['far', 'evening', 'line', 'phone']) this.saved[k] = s[k]; } catch (x) { /* nothing to read */ } }
     save() { this.saved.keys = G.input.save(); try { localStorage.setItem(KEY, JSON.stringify(this.saved)); } catch (e) { /* no storage */ } }
@@ -63,6 +65,8 @@
     begun(on) { const t = this.two; this.d = new G.Director({ help: {} }); this.d.game = this; this.ui.joined(); this.paused = this.ui.open; if (t.evening) this.d.restore(copy(t.evening)); this.d.keep = this.d.world; this.apply(); if (on) this.resume(); else this.go(0); }
     card(o, mine, done) { if (mine) this.ui.write(Object.assign({}, o, { done })); else this.ui.wait(o); }
     wrote() { this.ui.unwrite(); }
+    /* The same card, and the same person has it; but they have changed parts. */
+    passed() { if (this.ui.waiting) this.ui.wait(this.ui.waiting); }
     told(what, theirs, x) { this.ui.told(what, theirs, x); }
     /* Hung up. Whatever this device had of its own is still there. */
     alone() { this.unwrite(); this.two = null; this.ui.news(''); this.d = new G.Director({ help: {} }); this.d.game = this; if (this.saved.evening) this.d.restore(copy(this.saved.evening)); this.d.keep = this.d.world; this.apply(); this.save(); this.go(0); }
@@ -74,7 +78,7 @@
         if (ui.writing && !ui.open && (e.key.trim().length === 1 || !document.getElementById('write').contains(document.activeElement))) ui.writing.focus(); return ui.open || ui.writing ? 'page' : false; }          // a letter is for the box, wherever the light is
       if (kind === 'start') { this.ui.toggle(); return true; }
       /* On the card for writing: not the pad of whoever has their eyes shut, and nobody's once there is something on it. */
-      if (kind === 'pad') { const ui = this.ui; G.audio.start(); if (ui.open || ui.writing && !ui.typed && !(ui.shut && ui.shut === ['edie', 'gus'][e.seat])) ui.pad(e.m, e.up); }
+      if (kind === 'pad') { const ui = this.ui; G.audio.start(); if (ui.open || ui.writing && !ui.typed && !(ui.shut && !this.two && ui.shut === ['edie', 'gus'][e.seat])) ui.pad(e.m, e.up); }
       if (kind === 'padjoin' && this.two) this.ui.note('The gamepad is yours. So are the keys.'); else if (kind === 'padjoin' && this.d.index > 0) this.d.pop(G.input.pads.includes(null) ? `${e.seat ? 'Gus' : 'Edie'} has the gamepad. All the keys are ${e.seat ? 'Edie' : 'Gus'}’s now.` : 'One each. Mind the wires.', 240);
       if (kind === 'padlost' && !this.ui.open) this.ui.toggle(true);
       return false;
@@ -164,7 +168,7 @@
     const g = G.game = new Game(), q = new URLSearchParams(location.search), hot = globalThis.claude && globalThis.claude.hot;
     /* If a new version of this page arrives while they are playing, it opens at the scene they were in. */
     let begun = false; const start = kept => {
-      if (begun) return; begun = true; if (kept && kept.saved && kept.saved.v === 1) { g.saved = kept.saved; G.input.load(g.saved.keys); g.apply(); }
+      if (begun) return; begun = true; if (kept && kept.saved && kept.saved.v === 1) { g.saved = g.whole(kept.saved); G.input.load(g.saved.keys); g.apply(); }
       if (g.saved.evening) g.d.restore(copy(g.saved.evening));
       g.d.keep = g.d.world; const at = q.get('scene') ? G.sceneAt(q.get('scene')) : 0;
       if (q.get('open')) g.d.curtain = g.d.curtainTo = 1;

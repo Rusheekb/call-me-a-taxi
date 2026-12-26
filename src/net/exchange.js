@@ -15,10 +15,11 @@
   const pack = (head, ...body) => { const b = join(...body), size = []; let n = b.length; do { size.push(n & 127 | (n > 127 ? 128 : 0)); n >>= 7; } while (n); return join([head], size, b); };
   const M = {
     hello: id => pack(0x10, word('MQTT'), [4, 2, 0, 60], word(id)), listen: topic => pack(0x82, [0, 1], word(topic), [0]), leave: (topic, data) => pack(0x30, word(topic), data), ping: () => pack(0xC0), bye: () => pack(0xE0),
-    /* The first whole packet in here: { type, flags, body, rest }. Nothing, if it has not all come yet; false, if it is no good. */
+    /* The first whole packet in here: { type, flags, body, rest }. Nothing, if it has not all come yet; false, if it is no good.
+       One that is longer than anything we want to read is so many bytes to let go by. Anybody can leave such a thing at an address, and the board would give it to us again every time we come. */
     first(b) {
       let n = 0, i = 1; for (let k = 0; ; k++, i++) { if (k > 3) return false; if (i >= b.length) return null; n |= (b[i] & 127) << (7 * k); if (!(b[i] & 128)) { i++; break; } }
-      if (n > LONG) return false; return b.length < i + n ? null : { type: b[0] >> 4, flags: b[0] & 15, body: b.subarray(i, i + n), rest: b.subarray(i + n) };
+      if (n > LONG) return { type: 0, flags: 0, body: b.subarray(0, 0), rest: b.subarray(Math.min(b.length, i + n)), skip: Math.max(0, i + n - b.length) }; return b.length < i + n ? null : { type: b[0] >> 4, flags: b[0] & 15, body: b.subarray(i, i + n), rest: b.subarray(i + n) };
     },
   };
 
@@ -26,18 +27,18 @@
   class Board {
     constructor(url, o) { this.url = url; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
     open() {
-      clearTimeout(this.timer); this.up = false; this.rest = new Uint8Array(0); this.seen = now(); this.pinged = -Infinity; let ws;
+      clearTimeout(this.timer); this.up = false; this.rest = new Uint8Array(0); this.skip = 0; this.seen = now(); this.pinged = -Infinity; let ws;
       try { ws = this.ws = new WebSocket(this.url, 'mqtt'); } catch (e) { this.lost(); return; }
       ws.binaryType = 'arraybuffer'; const ours = f => e => { if (this.ws === ws) f(e); };
       this.timer = setTimeout(ours(() => this.lost()), 9000);
       ws.onopen = ours(() => ws.send(M.hello('m' + G.token(10)))); ws.onclose = ours(() => this.lost()); ws.onerror = () => {}; ws.onmessage = ours(e => { if (e.data instanceof ArrayBuffer) this.feed(new Uint8Array(e.data)); });
     }
     feed(b) {
-      this.seen = now(); b = this.rest.length ? join(this.rest, b) : b;
+      this.seen = now(); if (this.skip) { const n = Math.min(this.skip, b.length); this.skip -= n; b = b.subarray(n); } b = this.rest.length ? join(this.rest, b) : b;
       for (let p; b.length > 1; b = p.rest) {
-        p = M.first(b); if (p === false) { this.lost(); return; } if (!p) break; const x = p.body;
+        p = M.first(b); if (p === false) { this.lost(); return; } if (!p) break; const x = p.body; if (p.skip) this.skip = p.skip;
         if (p.type === 2) { if (x[1]) { this.tries = Math.max(this.tries, 4); this.lost(); return; } this.ws.send(M.listen(this.o.hearAt)); }
-        else if (p.type === 9) { if (x[2] > 2) { this.lost(); return; } clearTimeout(this.timer); this.up = true; this.tries = 0; this.o.news(); }
+        else if (p.type === 9) { if (x[2] > 2) { this.lost(); return; } clearTimeout(this.timer); this.up = true; this.since = now(); this.tries = Math.min(this.tries, 2); this.o.news(); }
         else if (p.type === 3 && x.length > 2) { let i = 2 + (x[0] << 8 | x[1]); if (p.flags & 6) i += 2; if (i <= x.length) this.o.hear(x.slice(i), this); }
       }
       this.rest = b.slice();
@@ -48,7 +49,7 @@
     }
     put(data) { if (this.up && this.ws.readyState === 1 && this.ws.bufferedAmount < LONG) this.ws.send(M.leave(this.o.speakAt, data)); }
     /* Every second or so; but only once a minute, if the page is out of sight and the browser is saving its strength. So it is not the silence that counts, but a question without an answer. */
-    beat() { if (!this.up) return; const t = now(); if (this.pinged > this.seen) { if (t > this.due) this.lost(); } else if (t - this.seen > 20000) this.ask(8000); }
+    beat() { if (!this.up) return; const t = now(); if (t - this.since > 10000) this.tries = 0; if (this.pinged > this.seen) { if (t > this.due) this.lost(); } else if (t - this.seen > 20000) this.ask(8000); }
     /* Are you still there? They have this long to say so. */
     ask(ms) { const t = now(); if (!(this.pinged > this.seen)) { this.pinged = t; this.due = t + ms; this.ws.send(M.ping()); } else this.due = Math.min(this.due, t + ms); }
     close() { this.over = true; if (this.up) try { this.ws.send(M.bye()); } catch (e) { /* then not */ } this.lost(); }

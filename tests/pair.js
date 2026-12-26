@@ -11,7 +11,7 @@ class Device {
   constructor(o) {
     const me = this; Object.assign(this, { hz: 60, next: 0, was: null, clock: 1, name: '', asleep: false, desk: null, seen: [], plays: 0, over: 0, last: null, slow: 0 }, o);
     const g = this.g = Object.create(G.Game.prototype); g.saved = this.saved || (this.saved = own()); g.two = null; g.paused = false; g.acc = g.then = 0; g.warm = () => { me.slow = me.paint || 0; }; g.save = () => {}; g.hush = () => {};
-    g.view = { busy: false, reset() {}, before() {}, after() {} }; g.ui = { open: false, seats() {}, joined() {}, foot() {}, note() {}, news() {}, told(what, theirs) { me.seen.push([what, theirs]); }, unwrite() { me.desk = null; }, write(w) { me.desk = w; }, wait(w) { me.desk = { waiting: true, ask: w.ask }; } };
+    g.view = { busy: false, reset() {}, before() {}, after() {} }; g.ui = { open: false, seats() {}, joined() {}, foot() {}, note() {}, news() {}, told(what, theirs) { me.seen.push([what, theirs]); }, unwrite() { me.desk = null; this.waiting = null; }, write(w) { me.desk = w; }, wait(w) { this.waiting = w; me.desk = { waiting: true, ask: w.ask }; } };
     g.keys = seat => (me.keys ? me.keys(seat, me) : 0); const play = g.play; g.play = function (a, b, busy) { me.plays++; play.call(this, a, b, busy); if (me.after) me.after(me); };
     const over = g.over; g.over = function () { me.over++; me.last = S.look(this.d); over.call(this); };
     g.d = new G.Director({ help: {} }); g.d.game = g;
@@ -31,7 +31,7 @@ class Pair {
     this.a = new Device(Object.assign({ name: 'host' }, this.o.a)); this.b = new Device(Object.assign({ name: 'guest' }, this.o.b)); this.ring(this.a, true); this.ring(this.b, false);
   }
   /* A device with a line: at the beginning, and again after the page has been reloaded. */
-  ring(d, host) { d.line = new G.Two(d.g, { host, now: () => this.now, send: (what, x) => this.post(d, what, x) }); }
+  ring(d, host, before) { d.line = new G.Two(d.g, { host, before, now: () => this.now, send: (what, x) => this.post(d, what, x) }); }
   post(from, what, x) {
     const o = this.o, text = JSON.stringify([what, x]), R = () => this.rng.next(); this.sent++; this.bytes += text.length; this.biggest = Math.max(this.biggest, text.length);
     if (o.cut && o.cut(this.now) || R() < o.loss) return; const lat = typeof o.lat === 'function' ? o.lat(this.now) : o.lat;

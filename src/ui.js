@@ -152,7 +152,7 @@
     strip() { document.getElementById('news').textContent = this.fresh || this.noted || ''; }
     /* They have done something to the evening, and here it happens as well. It would be odd not to say so. */
     told(what, theirs, x) {
-      const t = this.game.two, text = what === 'swap' ? `${theirs ? 'The other one would like to change parts. ' : ''}You are ${NAME[t.seat]} now.` : theirs && { hints: `${t.them} would like hints ${{ 0: 'only if asked', 1: 'when you need them', 2.2: 'early' }[x]}.`, again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.`, bring: `${t.them} had kept the place. On you go.` }[what]; if (!text) return; this.note(text);
+      const t = this.game.two, text = what === 'first' ? (theirs ? '' : `${t.them} hasn’t picked up yet.`) : what === 'swap' ? `${theirs ? 'The other one would like to change parts. ' : ''}You are ${NAME[t.seat]} now.` : theirs && { hints: `${t.them} would like hints ${{ 0: 'only if asked', 1: 'when you need them', 2.2: 'early' }[x]}.`, again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.`, bring: `${t.them} had kept the place. On you go.` }[what]; if (!text) return; this.note(text);
       /* Perhaps the two of them have agreed on it, and this one is at the same page with a finger on the same button. Once is enough. */
       if (theirs && this.open && this.page === 'The stage door') { const on = document.activeElement.textContent; this.deaf = performance.now() + 600; this.main(what, text); const l = this.list(); (l.find(b => b.textContent === on) || l[0]).focus({ preventScroll: true }); }
     }
@@ -160,7 +160,7 @@
     joined() { if (G.lobby) G.lobby.away(); }
     /* On a card that somebody else is writing on. */
     wait(o) {
-      const box = document.getElementById('write'), them = this.game.two.them; this.waiting = true;
+      const box = document.getElementById('write'), them = this.game.two.them; this.waiting = o;
       box.replaceChildren(el('p', { class: 'ask' }, o.shut ? `${them} is writing something down.` : o.ask), el('p', { class: 'dim' }, o.shut ? 'It isn’t for you. Not yet.' : `${them} has the pencil. If you have a better idea, say so.`)); box.hidden = false;
     }
     /* A line of writing, for the cards that ask for one. Returns nothing: calls back with the text. */
