@@ -151,7 +151,9 @@ test('on the telephone', live, async t => {
 
   say('a host who has gone dark for a moment is not replaced by somebody else who answers', async () => {
     const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); const pass = h.line.pass; h.line.shut(); const f = await ring([x.url], { number: n, host: true }); await wait(5000); assert.strictEqual(f.starts.length, 0, 'the guest talks to somebody else');
-    const h2 = await ring([x.url], { number: n, host: true, pass }); await until('the right one is back', () => h2.starts.length === 1, 9000); assert.strictEqual(g.line.peer.me, h2.line.me); h2.line.shut(); g.line.peer.heard -= 16000; await until('nobody has come back, and somebody else has the number now', () => f.starts.length === 1, 9000); await over(x, f, g);
+    /* they answer the same ring, and always the wrong one a moment before the right one */
+    let wrong = null; const hear = g.line.answered; g.line.answered = function (m) { if (m.me === f.line.me) wrong = m; else { assert.ok(wrong); hear.call(this, wrong); } return hear.call(this, m); };
+    const h2 = await ring([x.url], { number: n, host: true, pass }); await until('the right one is back', () => h2.starts.length === 1, 4000); assert.strictEqual(g.line.peer.me, h2.line.me); h2.line.shut(); g.line.peer.heard -= 16000; await until('nobody has come back, and somebody else has the number now', () => f.starts.length === 1, 9000); await over(x, f, g);
   });
 
   say('whoever was here before can come back even if somebody else has sat down in the meantime, for a minute or two', async () => {

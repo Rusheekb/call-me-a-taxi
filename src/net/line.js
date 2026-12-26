@@ -125,12 +125,10 @@
     async pickUp(p) { return this.atDoor(p.door, { v: V, rules: this.o.rules, you: p.me, me: this.me, pub: this.pub, salt: p.salt, proof: await digest(this.pass + p.pub + this.pub) }); }
     /* In the middle of a call the guest listens at once only to the host who was there before. To anybody else who has the number, only when there has been nobody for a good while. */
     async answered(m) {
-      if (m.you !== this.me || this.busy) return; if (m.no) { this.no = m.no === 'taken' ? 'taken' : 'copy'; this.noAt = now(); this.look(); return; }
+      if (m.you !== this.me) return; if (m.no) { this.no = m.no === 'taken' ? 'taken' : 'copy'; this.noAt = now(); this.look(); return; }
       const p = this.peer; if (!text(m.me, 40) || !text(m.pub, 120) || !text(m.salt, 40) || p && (p.id === m.me + m.pub && p.salt === m.salt || p.up && now() - p.heard < 2500)) return;
-      this.busy = true; try {
-        if (p && p.up && now() - p.heard < 15000 && m.proof !== await digest(this.pass + this.pub + m.pub)) return;
-        this.peer = await this.meet(m.me, m.pub, m.salt); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat();
-      } finally { this.busy = false; }
+      if (p && p.up && now() - p.heard < 15000 && m.proof !== await digest(this.pass + this.pub + m.pub)) return;          // while we look at this one, the right one may be answering too, and must not find us busy
+      if (this.busy || this.peer !== p) return; this.busy = true; try { this.peer = await this.meet(m.me, m.pub, m.salt); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat(); } finally { this.busy = false; }
     }
     /* Out of my key and theirs, and a pinch of salt that the host has just thought of, a key that only the two of us have, and only this once. */
     async meet(me, pub, salt) {
