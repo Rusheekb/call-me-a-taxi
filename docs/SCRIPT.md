@@ -16,7 +16,7 @@ Every stretch of play has three **hints**: a nudge, a clearer nudge, the answer.
 
 *Black. Two telephones, one each side, a small lamp over each: marigold on the left, teal on the right.*
 
-Top: CALL ME A TAXI. *A comedy for two.* Bottom: *For two people. If you are one person, go and get another.*
+Top: CALL ME A TAXI. *A comedy for two people.* Bottom: *If you are one person, go and get another.* And a button: *Or ring one up, on another device.* When they have: *One person at each end. That makes two.*
 
 In the middle: **WHICH OF YOU IS THE FUNNY ONE?**
 `[CALL: E] [CALL: G]` Both light. Each press lifts that receiver, lights that lamp and says "Me."
@@ -108,7 +108,7 @@ Hints: *Gus has the taxi this time.* / *Gus: hold CALL. Edie: drive through the 
 
 - E: Nice hat. / G: Same hat.
 - G: They've kept the poster. / E: They've kept the damp. / G: The Flying… / E: Yes? / G: It'll come.
-- A card: **GUS'S PLAYER, SHUT YOUR EYES.** *Properly.* Edie's player: *What was the big finish?* THE FLYING… PUDDING, PIANO, HADDOCK, TROUSERS, SNOWMAN. *Don't tell them.* The word is painted over again, everywhere, from now on.
+- A card: **GUS'S PLAYER, SHUT YOUR EYES.** *Properly.* Edie's player: *What was the big finish?* THE FLYING… PUDDING, PIANO, HADDOCK, TROUSERS, SNOWMAN. *Don't tell them.* (On two devices, on Gus's: **SHUT YOUR EYES.** *Or don't. It's only on the other screen.* On Edie's: **GUS CAN'T SEE THIS.**) The word is painted over again, everywhere, from now on.
 - G: Was it good? / E: It would have been. / G: Sorry I missed it.
 - Miss Cue, off: Beginners, please.
 
@@ -203,7 +203,7 @@ Hints: *He can't hear you.* / *Louder.* / *Edie: press CALL.* Him: *She's still 
 ## Wings 2
 - G: What have you been doing? / E: The act. / G: On your own? / E: There were pauses.
 - G: Where are you living now? / E: Same place. / G: Same number? / E: Same number. / G: …Me too.
-- A card each, eyes shut in turn: **WHAT DO YOU CALL THE PERSON NEXT TO YOU?** *Not the name on the bill. The one you would use on the telephone.* (Type it, or pick one: MATE, LOVE, TROUBLE, BOSS, YOU.)
+- A card each, eyes shut in turn: **WHAT DO YOU CALL THE PERSON NEXT TO YOU?** (On two devices: AT THE OTHER END.) *Not the name on the bill. The one you would use on the telephone.* (Type it, or pick one: MATE, LOVE, TROUBLE, BOSS, YOU.)
 - G: What did you put? / E: Mind your own.
 
 ---

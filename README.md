@@ -1,6 +1,6 @@
 # Call Me a Taxi
 
-A comedy for two people and one keyboard.
+A comedy for two people, on one keyboard or at two ends of a telephone line.
 
 > "Call me a taxi!"
 > "You're a taxi!"
@@ -17,7 +17,9 @@ There is no way to play it alone. It takes about an hour, in eight short acts wi
 
 ## Playing it
 
-You need two people and a computer. Download or clone this folder and open `index.html` in a browser. There is nothing to install or build, and it never uses the network.
+**[Play it here](https://rusheekb.github.io/2p/).** Or download or clone this folder and open `index.html` in a browser. There is nothing to install or build. You need two people, and either one device between you or one each.
+
+### On one device
 
 |  | Edie (left hand side) | Gus (right hand side) |
 |---|---|---|
@@ -26,10 +28,27 @@ You need two people and a computer. Download or clone this folder and open `inde
 | Bow, which is more useful than it sounds | `S` | `↓` |
 | **CALL: hold it to keep the word going** | `Space` (or `E`, `Q`, `F`) | `Enter` (or `,` `.` `M`) |
 
-`Esc` opens the menu.
+`Esc` opens the menu. On one device it never uses the network.
 
 - **Gamepads.** One or two. Press any button on a pad to sit down with it: stick or cross to walk, A to jump, down to bow, any other button or trigger to CALL. With one pad, whoever is on the keyboard can use either half. The settings can put a pad down again.
 - **Touch.** On a tablet, buttons appear in the bottom corners, one set each. It works on a phone, but you will be very close together.
+
+### On two devices, anywhere
+
+1. Both of you open the page.
+2. One of you presses **Or ring one up, on another device** and then **Get a number**. Read the number out, or send the link under it.
+3. The other one opens the link, or presses **Ring a number** and types it in.
+
+Now you are both in the same evening, each at your own end. Whoever got the number is Edie and whoever rang is Gus, until you choose "Change parts" in the menu. All the keys in the table are yours, or a gamepad, or the touch buttons. (Turn a phone on its side.)
+
+- **It does not carry voices.** Ring each other up on a real telephone as well. Most of the game is saying "Now!" and "Let GO", and it is not much fun without hearing the other one laugh.
+- **If the line goes, the evening waits,** and goes on when you are both back. Either of you can reload the page. If one of you hangs up, the evening is kept at both ends for next time, and the number stays the same.
+- **On a long line, keys count a little late,** by the same amount at both ends. The menu tells you if it is worth knowing.
+- **What travels.** The page has no server of its own. Your two devices meet at public message boards that belong to other people (EMQX, HiveMQ, Eclipse and Mosquitto), at an address made out of the number, and agree on a key there. After that, whoever runs a board can see that two devices are talking, and from which internet addresses, but not what they say. All they say is which keys you press and what you write on the cards. Then they try to reach each other directly, as in a video call, and from then on each device knows the other's internet address. (To find its own, each asks a server of Google's or Cloudflare's.) Where a network forbids that, everything goes round by the boards, which is slower.
+- **A number is only a number.** Whoever has it can ring it while you are waiting, so give it to one person.
+- **The boards are free and promise nothing.** The page uses several at once. You can [run one of your own](docs/BUILDING.md#on-two-devices).
+
+### Either way
 - **Stopping and starting.** It saves after every scene. The running order, in the menu, starts any act you have already reached.
 - **Stuck?** The prompter puts up a card if you have been at it for a while: first a nudge, then a clue, then what to do. The menu has "Ask the prompter for a hint", and "Skip this scene. Nobody will mention it."
 
@@ -50,9 +69,10 @@ If two of you do not play games equally often, the menu can help either of you s
 | `src/core` | The rules: movement, words, scenes, input, and the sound machine. It knows nothing about pictures |
 | `src/acts` | The scenes. `act3.js` is what happens and `act3.art.js` is what it looks like |
 | `src/render`, `src/art` | The pen: every picture is drawn by the program, on paper that it also draws |
+| `src/net` | The telephone: how two devices find each other, and how they stay in the same evening |
 | `tests`, `tools` | See below |
 
-Plain scripts, no packages, no build step. The same keys always give the same evening, to the tick, which is what makes it possible to test.
+Plain scripts, no packages, no build step. The same keys always give the same evening, to the tick, in every browser. That is what makes it possible to test, and to play on two devices with nothing but the keys going from one to the other.
 
 ## Checking it
 
@@ -60,7 +80,7 @@ Plain scripts, no packages, no build step. The same keys always give the same ev
 node --test tests/*.test.js tests/acts/*.test.js
 ```
 
-The rules, and then every scene played through by two pretend players, and again with one of them missing: if a scene can be finished by one person, that is a failure. (All but the credits.) It needs Node 20 or later and nothing else.
+The rules, and then every scene played through by two pretend players, and again with one of them missing: if a scene can be finished by one person, that is a failure. (All but the credits.) It needs Node 20 or later and nothing else. (Node 22, for the tests of the telephone.)
 
 The tools want [Playwright](https://playwright.dev) and a Chromium for it.
 
@@ -69,6 +89,12 @@ node tools/evening.js
 ```
 
 Plays the whole evening on the page itself, in a browser, by sending it key events, from the first ring to the last window.
+
+```bash
+node tools/telephone.js
+```
+
+Two browser windows ring each other up, through an exchange on this machine, and play the whole evening, one as Edie and the other as Gus. What each of them has at the end must be what one device has, to the last digit.
 
 ```bash
 node tools/film.js 2.3 out.png auto:8

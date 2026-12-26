@@ -13,7 +13,7 @@ How to add an act to *Call Me a Taxi* without touching the engine. Read `DESIGN.
 
 Things that draw themselves call into the art file: `draw(r) { G.art2.china(r, this); }`. `index.html` already lists every act's files.
 
-**Code style.** Plain classic scripts, each wrapped in `(function (G) { 'use strict'; … })(globalThis.G = globalThis.G || {});`. No modules, no build step, no libraries. The page opens from `file://`. The rules are deterministic: no `Date`, no `Math.random` (use `w.rng` in rules, `k.rng` in drawings). Comments are short, dry and say why. No comment says who or what wrote the code.
+**Code style.** Plain classic scripts, each wrapped in `(function (G) { 'use strict'; … })(globalThis.G = globalThis.G || {});`. No modules, no build step, no libraries. The page opens from `file://`. The rules are deterministic, to the last digit and in every browser: no `Date`, no `Math.random` (use `w.rng` in rules, `k.rng` in drawings), and of the rest of `Math` only what is exact, like `sqrt`, `abs`, `min` and `floor`. Browsers do not quite agree about `Math.sin`, `Math.pow` and `**`, so take `sin`, `cos`, `atan2`, `exp`, `log`, `pow` and `hypot` from `G.util`. A test looks for the others. Comments are short, dry and say why. No comment says who or what wrote the code.
 
 ## 2. The stage
 
@@ -147,6 +147,25 @@ The game never waits for a sound, and a drawing never makes one. Everything is w
 - `node tools/listen.js scene 2.1` acts the scene out and says whether anybody can hear the words over it.
 - The three beeps (the note G) are the engaged tone. Nothing else in the game may sound like them.
 
+### On two devices
+
+Two people can play with a device each. Each device works the whole evening out for itself from the keys of both, so the rules may not know anything that is true on only one of them.
+
+- **In `build`, `play` and `step`, never look at `G.input`, `G.game`, the settings or the window.** What the players have asked for comes in through `d.help`. A drawing may look at all of it, and may keep notes on the things it draws, but it must never change anything that the rules read. `node tools/same.js` finds both kinds of mistake: it plays one evening in Node, in a browser, and in a browser that draws, and compares everything there is.
+- **`G.input.solo`** says who sits at this device: 0 for Edie, 1 for Gus, `null` for both of them. Lit keys, word cards, `d.secret` and `d.write` look after themselves: the other one's keys are pale, and a card is only on the screen it is for.
+- **No line may count on one sofa.** The person next to you is at the other end.
+- **Whatever is done to the evening from outside it** (the menu, a scene skipped, a word typed on a card) goes through `game.tell(…)`, so that it happens at the same tick on both.
+- It is all in `src/net`: `stream.js` (the keys, and how late they count), `two.js` (one evening on two devices), `exchange.js` (the message boards), `line.js` (numbers, sealed notes and the direct way) and `lobby.js` (the panel, reloads, hanging up). The first two know nothing of networks, and `tests/line.test.js` gives them every kind of bad line there is.
+- `node tools/telephone.js` has two real windows ring each other up and play the whole evening. `--round` keeps them from reaching each other directly; `chromium firefox` gives each of them another browser.
+
+**An exchange of your own.** Any MQTT 3.1.1 broker that takes web sockets will do. Put its address, and nothing else, into `G.EXCHANGES` at the top of `src/net/exchange.js`: both players need the same list. For trying things out there is one in here:
+
+```bash
+node tools/exchange.js 9001
+```
+
+and a page uses it if it says so before its other scripts: `<script>globalThis.G = { EXCHANGES: ['ws://localhost:9001'] }</script>`. A page that comes over `https:` may only talk to `wss:`. And the page itself must come from `https:`, from `localhost` or from a file, or the browser will not lend it any locks (`crypto.subtle`), and then there is no telephone.
+
 ## 5. Rules of thumb
 
 1. **Nobody can do it alone**, and each player has something to *decide*, not just a key to hold.
@@ -166,6 +185,7 @@ The game never waits for a sound, and a drawing never makes one. Everything is w
 - `node --test tests/acts/act2.test.js` sits through every scene with both, then with each of them missing. `TELL=1` prints how long each took.
 - `node tools/film.js 2.1 out.png` acts the scene out in the real page and takes eight pictures. `node tools/film.js 2.1 out.png 60,400,say:china,+20` picks the moments; `--big` looks closely; `--ask` leaves a card up that wants something typed. Then **look at the pictures**. Most faults are only visible there: words over faces, a prop cut off, somebody standing a foot above a table, a joke hidden behind a balloon.
 - Write cheat bots too: what if she never calls, he rides, they both stand on the lift?
+- `node tools/same.js` checks that your act comes out the same in a browser as in Node, and that drawing it changes nothing.
 - `node tools/evening.js` plays the whole evening on the page itself, by key events, and stops at the first thing that goes wrong; `node tools/evening.js 2.1 3.1` plays one act. It is the only test in which each scene starts from whatever the one before it left behind.
 
 ## 7. Before you call it done

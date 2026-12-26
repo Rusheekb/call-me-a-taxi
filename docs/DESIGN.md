@@ -1,6 +1,6 @@
 # Call Me a Taxi: design
 
-A comedy for two people and one keyboard. About an hour.
+A comedy for two people, on one keyboard or on a device each. About an hour.
 
 > "Call me a taxi!" "You're a taxi!"
 > And he is, for as long as she holds the word.
@@ -25,7 +25,7 @@ This file says what the game is and why. `SCRIPT.md` is the evening itself, scen
 | Controls that act on your *partner's* side cut frustration in the one lab study that tried it; a rope between players buys talk but not trust. | CALL is the only power in the game, and it only works on the other person. |
 | Split the information, split the execution, finish on timing (Split Fiction). | One steers the shape, the other decides when it stops being one. Most scenes end on a joke the two time together. |
 | Keep one verb. Change what it acts on. Let the finale turn it round. | CALL from the first second to the last. All evening, both at once is wrong. The last input is both at once. |
-| The famous *Brothers* ending breaks with two players, because the payoff is in one person's hands. | The payoff is between the players. The last puzzle has no key. Somebody on the sofa has to say "You ring. I'll pick up." |
+| The famous *Brothers* ending breaks with two players, because the payoff is in one person's hands. | The payoff is between the players. The last puzzle has no key. One of you has to say, out loud, "You ring. I'll pick up." |
 | Players keep what they do and lose what plays behind them. | Every story beat has an input. Nothing longer than 20 seconds without one (the longest is 17, in 8.2). |
 | Pairs struggle with cameras, aiming, clocks, blame, lost progress and being the passenger. | One fixed screen. No aiming. No clocks that end a game. Falls cost two seconds and get a laugh. Every scene saves. |
 | People retell accidents, rescues and the weaker partner's proud moment. | "He was the soup. I let go too early." |
@@ -158,3 +158,15 @@ The second key lights after half a second. The first time a pair is too quick, j
 ## 9. Tone
 
 Dry, quick, fond. The jokes come from skill, pride and cardboard, never from frailty. No bickering for its own sake, no therapy words, no lectures. If a line explains the previous one, cut it. Nine parts daft to one part true, and the true part arrives late and quietly.
+
+## 10. Two devices
+
+It was made for one sofa. But it is about two people at two ends of a telephone line, so when they are in two places it is a telephone: one of them gets a number, the other one rings it.
+
+1. **It is the same evening.** Nothing is left out and nothing is added. Each device works out the whole of it for itself, and only the keys travel. A key counts a few ticks after it was pressed, on both stages at once, so neither player is ahead: a twentieth of a second on a short line, half a second on the worst one that is any use. If somebody's keys are late, both stages wait.
+2. **Nobody is told twice who they are.** For the first seconds of a scene it says "you" at your feet. Your own keys are lit; the other one's are pale, but they are there, because telling each other what to press is the game.
+3. **A secret needs no shut eyes.** It is only on the screen it is for, and the other one is told that there is one. The one who shuts their eyes on a sofa may keep them open, and is a little sorry.
+4. **Whatever one of you does from the menu happens to both,** and the other one is told who did it. While either has the menu open, the evening waits.
+5. **It carries no voices, and says so.** The pair have to talk, and they have telephones. Talking through this page would mean asking for a microphone before the first joke.
+6. **No accounts, no list of strangers.** A number is something you give to one person.
+7. **The line will go.** A phone goes dark, a train goes into a tunnel, somebody presses reload. The evening waits, says who it is waiting for, and picks up at the scene they were in. If the two stages were ever to differ, which has not happened, the scene would begin again.

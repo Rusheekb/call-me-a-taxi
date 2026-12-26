@@ -145,6 +145,6 @@ We looked for four other things and [found none](research/priorart-taxi.md): a w
 - **The reading.** We read search excerpts, almost never whole pages, and so did the fact-checks. An excerpt can leave out the sentence that changes the meaning, and sometimes did.
 - **The gaps.** Of the first round's 167 findings, 58 were never checked again. Nor were the last two reports.
 - **The sources.** Sales figures come from the sellers, reviews are opinions, and many studies were small, short or done with strangers.
-- **The playing.** Nobody played these games for this research. This game has so far been tested only by programs pressing the keys, not by two people on a sofa.
+- **The playing.** Nobody played these games for this research. This game has so far been tested only by programs pressing the keys, not by two people, on a sofa or at two ends of a line.
 
 The next step is two people who have not seen it, to answer what reading cannot. Do ordinary keyboards cope with 1.2? Does a joke at the end of most scenes wear thin? Is 6.1 too unkind? Can a pair work out 8.2 by talking?
