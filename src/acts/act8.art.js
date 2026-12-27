@@ -10,7 +10,7 @@
   const nightfall = (c, x, y, w, h, tint, pools) => {
     const m = mk(w, h), q = m.getContext('2d'); q.fillStyle = tint; q.fillRect(0, 0, w, h); q.translate(-x, -y);
     for (const [px, py, r, t, sy] of pools) { q.save(); q.translate(px, py); q.scale(1, sy || 1); const g = q.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, t); g.addColorStop(0.35, t); g.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = g; q.globalAlpha = 0.96; q.fillRect(-r, -r, r * 2, r * 2); q.restore(); }
-    c.save(); c.globalCompositeOperation = 'multiply'; c.drawImage(m, x, y, w, h); c.restore();
+    c.save(); c.globalCompositeOperation = 'multiply'; c.drawImage(m, x, y, w, h); c.restore(); G.ink.drop(m);
   };
 
   /* ---- 8.1: the street ----

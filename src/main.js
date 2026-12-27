@@ -10,13 +10,13 @@
   class Game {
     constructor() {
       this.canvas = document.getElementById('stage'); this.view = new G.View(this.canvas);
-      this.saved = this.load(); this.d = new G.Director({ help: {} }); this.d.game = this; this.two = null; this.paused = false; this.acc = 0; this.then = 0;
+      this.saved = this.load(); this.d = new G.Director({ help: {} }); this.d.game = this; this.two = null; this.paused = false; this.acc = 0; this.then = 0; this.look = 0; this.lull = 100;
       G.input.load(this.saved.keys); G.input.attach(window); window.addEventListener('storage', e => this.also(e));
       this.ui = new G.UI(this); this.apply();
       G.input.listeners.push((kind, e) => this.heard(kind, e));
       window.addEventListener('keydown', e => { if (!this.ui.writing || this.ui.open) this.ui.key(e, true); }); window.addEventListener('keyup', e => this.ui.key(e, false));
       this.canvas.addEventListener('pointerdown', () => { G.audio.start(); this.canvas.focus(); });
-      this.wide = innerWidth; window.addEventListener('resize', () => { if (Math.abs(innerWidth - this.wide) > 80) { this.wide = innerWidth; this.pace = null; this.view.fine = 1; } this.size(); }); document.addEventListener('visibilitychange', () => { this.then = 0; if (this.two) this.two.hide(document.hidden); this.hush(); });
+      this.wide = innerWidth; window.addEventListener('resize', () => { if (Math.abs(innerWidth - this.wide) > 80) { this.wide = innerWidth; this.pace = null; this.view.fine = 1; } this.size(); }); this.canvas.addEventListener('contextrestored', () => this.repaint()); document.addEventListener('visibilitychange', () => { this.then = this.look = 0; this.lull = 100; if (this.two) this.two.hide(document.hidden); this.hush(); });
       if (globalThis.ResizeObserver) new ResizeObserver(() => this.size()).observe(document.getElementById('house'));        // the touch buttons take some of the room
       this.size();
     }
@@ -102,7 +102,12 @@
       });
       this.todo = [...names];
     }
-    bake() { const t0 = performance.now(); while (this.todo && this.todo.length && performance.now() - t0 < 9) { const [n, m] = this.todo.shift(); try { G.ink.keep(n, m); } catch (e) { /* later, then */ } } }
+    bake() { const t0 = performance.now(); while (this.todo && this.todo.length && performance.now() - t0 < 9) { const [n, m] = this.todo.shift(); G.ink.keep(n, m); } }
+
+    /* The picture of this moment. If something goes wrong in the middle of it, the play goes on, and the canvas is put straight before the next one. */
+    show(d, a, dt) { if (this.torn) { this.torn = false; this.canvas.width += 0; } try { this.view.draw(d, a, dt); } catch (e) { this.torn = true; setTimeout(() => { throw e; }); } }
+    /* All the pictures are gone (ink.js knows how that can be). They are made again as they are wanted. */
+    repaint() { G.ink.clear(); this.warmed = null; this.canvas.width = 0; this.size(); }
 
     /* Inside a frame on another page, no key arrives until somebody has clicked. */
     heed() {
@@ -124,7 +129,7 @@
     frame(now) {
       requestAnimationFrame(t => this.frame(t));
       if (!this.then) this.then = now; const gap = Math.min(now - this.then, 100); this.then = now;
-      G.audio.pump(); if (document.hidden) return; this.heed();
+      G.audio.pump(); if (document.hidden) return; this.heed(); if (now > this.look) { this.look = now + (this.lull = Math.min(this.lull * 2, 10000)); G.ink.look(); } if (G.ink.lost) this.repaint();
       const d = this.d, v = this.view; v.busy = !!(this.todo && this.todo.length);
       if (v.busy) this.bake();
       if (this.hold && !v.busy) { this.hold = false; if (this.two) this.two.say('up', this.two.goes); }
@@ -135,12 +140,12 @@
         if (n === 5) this.acc = 0;
       } else { this.acc = 0; G.input.readPads(false); }
       if (!v.busy && !this.hold) this.keepUp(gap);
-      if (this.hold && d.def.bare) v.blank(); else v.draw(d, this.paused ? 1 : this.acc / TICK, this.paused ? 0 : gap / TICK);
+      if (this.hold && d.def.bare) v.blank(); else this.show(d, this.paused ? 1 : this.acc / TICK, this.paused ? 0 : gap / TICK);
     }
     /* The same, on two devices. */
     double(gap) {          // in the middle of it somebody may hang up, with a gamepad
       const t = this.two, v = this.view, p = this.d.title && this.d.title.pick; t.run(gap); if (t.dry > 0) G.input.readPads(false); if (this.two !== t) return; this.hush(); this.ui.choice(!!p && p.by[['edie', 'gus'][t.seat]] > 1); const stop = t.still || t.dry > 200; if (!v.busy && !stop) this.keepUp(gap); this.ui.news(G.lobby && G.lobby.news || t.news);
-      if (this.hold && this.d.def.bare) v.blank(); else v.draw(this.d, stop ? 1 : t.acc / TICK, stop ? 0 : gap / TICK);
+      if (this.hold && this.d.def.bare) v.blank(); else this.show(this.d, stop ? 1 : t.acc / TICK, stop ? 0 : gap / TICK);
     }
     tick() { const [a, b] = G.input.read(this.d.world); this.play(a, b, this.view.busy); }
     /* One tick of the evening, and what it looks and sounds like. */

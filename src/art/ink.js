@@ -201,6 +201,8 @@
 
   /* ---- keeping pictures ---- */
   const mk = (w, h) => { if (typeof OffscreenCanvas !== 'undefined' && !globalThis.document) return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  /* What was only needed for a moment. Some browsers go on counting it until they get round to tidying up, and a phone does not allow us much. */
+  const drop = (...l) => { for (const c of l) c.width = c.height = 0; };
 
   /* Paper grain, laid over anything flat. */
   let grain = null;
@@ -223,7 +225,8 @@
     c.setTransform(S, 0, 0, S, (m - x) * S, (m - y) * S);
     draw(new Ink(c, o.seed), c);
     c.setTransform(1, 0, 0, 1, 0, 0);
-    if (o.grain) { c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 1; const g = mk(W, H), gc = g.getContext('2d'); gc.fillStyle = gc.createPattern(paper(), 'repeat'); gc.fillRect(0, 0, W, H); c.globalCompositeOperation = 'multiply'; c.globalAlpha = o.grain; const mask = mk(W, H), mc = mask.getContext('2d'); mc.drawImage(a, 0, 0); mc.globalCompositeOperation = 'source-in'; mc.drawImage(g, 0, 0); c.drawImage(mask, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
+    /* The grain goes on in tiles. (A pattern would have to be read back first, and in Safari that can fail for good.) */
+    if (o.grain) { const g = mk(W, H), gc = g.getContext('2d'), mask = mk(W, H), mc = mask.getContext('2d'), p = paper(); for (let v = 0; v < H; v += p.height) for (let u = 0; u < W; u += p.width) gc.drawImage(p, u, v); mc.drawImage(a, 0, 0); mc.globalCompositeOperation = 'source-in'; mc.drawImage(g, 0, 0); c.globalCompositeOperation = 'multiply'; c.globalAlpha = o.grain; c.drawImage(mask, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; drop(g, mask); }
     let img = a;
     if (o.card) {
       const sil = mk(W, H), sc = sil.getContext('2d'); sc.drawImage(a, 0, 0); sc.globalCompositeOperation = 'source-in'; sc.fillStyle = PAL.card; sc.fillRect(0, 0, W, H);
@@ -231,7 +234,7 @@
       img = mk(W, H); const ic = img.getContext('2d'), R = o.card * S;
       for (let i = 0; i < 20; i++) { const t = (i / 20) * TAU; ic.drawImage(dk, Math.cos(t) * (R + S * 0.35) + S * 0.2, Math.sin(t) * (R + S * 0.35) + S * 0.3); }
       for (let i = 0; i < 20; i++) { const t = (i / 20) * TAU; ic.drawImage(sil, Math.cos(t) * R, Math.sin(t) * R); }
-      ic.drawImage(a, 0, 0);
+      ic.drawImage(a, 0, 0); drop(a, sil, dk);
     }
     return { img, x: x - m, y: y - m, w: W / S, h: H / S, S };
   }
@@ -245,11 +248,21 @@
 
   /* Pictures are kept by name and drawn the first time they are wanted. At each new act, whatever nobody has
      looked at since the act before last is let go: the whole evening at once is more than a tablet will hold. */
-  let shelf = new Map(), list = null, blank = null, act = 0;
+  let shelf = new Map(), list = null, blank = null, act = 0, dot = null, seen = false, lost = false;
+  const none = () => blank || (blank = { img: mk(1, 1), x: 0, y: 0, w: 1, h: 1, S: 1 });
   function keep(name, make) {
-    const have = shelf.get(name); if (have) { have.act = act; return have.s; }
-    if (list) { if (!list.has(name)) list.set(name, make); return blank || (blank = { img: mk(1, 1), x: 0, y: 0, w: 1, h: 1, S: 1 }); }   // only making a list of what will be needed
-    const s = make(); shelf.set(name, { s, act }); return s;
+    const have = shelf.get(name); if (have && !(have.again && have.again < performance.now())) { have.act = act; return have.s; }
+    if (list) { if (!list.has(name)) list.set(name, make); return none(); }   // only making a list of what will be needed
+    let s = null; try { s = make(); look(); } catch (e) { setTimeout(() => { throw e; }); }   // if one will not come out, the others are drawn all the same, and this one is tried again in a while
+    shelf.set(name, { s: s || none(), act, again: s ? 0 : performance.now() + 3000 }); return s || none();
+  }
+  /* In Safari it is not the page that draws, but a program of its own, to which the page hands its orders. It may be put out (somebody else wants the memory, or it has not answered for a quarter of a minute), and then all the pictures are blank and nobody says so; other browsers do. So there we keep a dot, and now and then somebody looks whether it is still where it was.
+     Whoever looks has to wait until everything ordered before has been drawn, and that is just as well: an order costs nothing, and if nobody ever waited they would pile up. So there is a look after every new picture, too. */
+  function look() {
+    if (typeof CanvasRenderingContext2D === 'undefined' || 'isContextLost' in CanvasRenderingContext2D.prototype) return;
+    if (!dot) dot = mk(2, 1).getContext('2d', { willReadFrequently: true }); if (!seen) dot.fillRect(0, 0, 1, 1); dot.fillRect(1, 0, 1, 1);
+    let there = false; try { there = dot.getImageData(0, 0, 1, 1).data[3] > 0; } catch (e) { /* there are people who do not let a page look at its own pictures */ }
+    if (seen && !there) lost = true; seen = there;
   }
   function tidy() { act++; for (const [name, o] of shelf) if (o.act < act - 1) shelf.delete(name); }
   /* Run some drawing code without drawing, and return the pictures it would have needed. */
@@ -259,5 +272,5 @@
   G.font = (size, which, style) => `${style ? style + ' ' : ''}${size}px ${FONTS[which || 'text']}`;
 
   G.PAL = PAL; G.P = P;
-  G.ink = { Ink, bake, put, keep, noise, outline, box, mixc, col, paper, mk, wanted, tidy, names: () => [...shelf.keys()], clear() { shelf = new Map(); }, get scale() { return scale; }, set scale(v) { scale = v; } };
+  G.ink = { Ink, bake, put, keep, noise, outline, box, mixc, col, paper, mk, drop, wanted, tidy, look, names: () => [...shelf.keys()], clear() { shelf = new Map(); grain = null; lost = false; }, get lost() { return lost; }, get scale() { return scale; }, set scale(v) { scale = v; } };
 })(globalThis.G = globalThis.G || {});
