@@ -17,7 +17,7 @@ There is no way to play it alone. It takes about an hour, in eight short acts wi
 
 ## Playing it
 
-**[Play it here](https://rusheekb.github.io/2p/).** Or download or clone this folder and open `index.html` in a browser. There is nothing to install or build. You need two people, and either one device between you or one each.
+**[Play it here](https://rusheekb.github.io/call-me-a-taxi/).** Or download or clone this folder and open `index.html` in a browser. There is nothing to install or build. You need two people, and either one device between you or one each.
 
 ### On one device
 
