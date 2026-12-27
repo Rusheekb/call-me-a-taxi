@@ -33,7 +33,8 @@
   async function open(key, b) { return JSON.parse(dec.decode(await S.decrypt({ name: 'AES-GCM', iv: b.subarray(1, 13), additionalData: b.subarray(0, 1) }, key, b.subarray(13)))); }
 
   /* ---- the direct way ----
-     The host offers and the guest answers. If it comes to nothing it is tried again, less and less often; meanwhile they are talking anyway. */
+     The host offers and the guest answers. If it comes to nothing it is tried again, less and less often; meanwhile they are talking anyway.
+     Each of them tells the other one where they are, so to speak: the address of their device. So neither of them says a word about it before both have picked up; and if somebody else has sat down, not before it has begun again with them. */
   class Direct {
     constructor(line) { this.line = line; this.gen = 0; this.tries = 0; this.next = 0; this.drop(); }
     drop() { const pc = this.pc; this.pc = this.ch = null; this.open = this.answered = false; this.heard = 0; this.told = 0; this.more = false; this.ways = new Set(); if (pc) try { pc.close(); } catch (e) { /* it was closed */ } }
@@ -44,12 +45,13 @@
       pc.onconnectionstatechange = ours(() => { if (/failed|closed/.test(pc.connectionState)) this.fail(); }); pc.onicecandidate = ours(() => { this.more = true; });
       ch.onmessage = ours(e => { if (typeof e.data !== 'string' || e.data.length > LONG) return; let x; try { x = JSON.parse(e.data); } catch (q) { return; } if (Array.isArray(x)) { this.heard = now(); this.line.took(x, null); } }); return pc;
     }
+    get may() { const { o, host, peer } = this.line; return !(o && o.both) || (!host || !!peer && peer.begun) && o.both(); }
     async offer() { const pc = this.make(this.gen + 1); await pc.setLocalDescription(await pc.createOffer()); this.tell(); }
     /* All the ways to this device that have been found so far. It is said again until they are through, with whatever has been found since. */
     tell() { const d = this.pc && this.pc.localDescription; if (d) { this.told = now(); this.more = false; this.line.tell('sdp', this.gen, d.sdp); } }
     async sdpFrom(gen, sdp) {
       if (!whole(gen) || !text(sdp, 12000) || this.open) return;
-      if (!this.line.host && gen > this.gen) { if (this.pc && now() - this.since < 400) return; const pc = this.make(gen); await pc.setRemoteDescription({ type: 'offer', sdp }); await pc.setLocalDescription(await pc.createAnswer()); if (this.pc === pc) this.tell(); return; }
+      if (!this.line.host && gen > this.gen) { if (!this.may || this.pc && now() - this.since < 400) return; const pc = this.make(gen); await pc.setRemoteDescription({ type: 'offer', sdp }); await pc.setLocalDescription(await pc.createAnswer()); if (this.pc === pc) this.tell(); return; }
       const pc = this.pc; if (gen !== this.gen || !pc) return; if (this.line.host && !this.answered) { this.answered = true; await pc.setRemoteDescription({ type: 'answer', sdp }); return; }          // two of them may come at once, and only one is wanted
       if (pc.remoteDescription) for (const l of sdp.split(/\r?\n/)) if (l.startsWith('a=candidate:') && !this.ways.has(l) && this.ways.size < 40) { this.ways.add(l); try { await pc.addIceCandidate({ candidate: l.slice(2), sdpMid: '0', sdpMLineIndex: 0 }); } catch (e) { /* not that way, then */ } }
     }
@@ -59,21 +61,22 @@
       if (typeof RTCPeerConnection !== 'function' || G.NODIRECT) return; const t = now();
       if (this.open) { if (t - this.heard > 6000) this.fail(); return; }
       if (this.pc) { if (t - this.since > 16000) this.fail(); else if (t - this.told > (this.more ? 200 : 2000)) this.tell(); return; }
-      if (this.line.host && t > this.next) this.offer().catch(() => this.fail());
+      if (this.line.host && t > this.next && this.may) this.offer().catch(() => this.fail());
     }
   }
 
   /* ---- the line ---- */
   class Line {
     /* number, word, host, rules: which copy of the rules this page has, if it knows; pass: what the two of them agreed on before one of them reloaded the page.
-       last(): the last beginning this device has seen. start({ after, known, rtt }): for the host, when both are there; known: it is the one who was here before. hear(what, x): something about the evening.
-       For the host, on(): is there a play going on, that a seat should be kept in? out(): is whoever has the other seat looking at something else? news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, late, moved. keep(): there is something new to remember. */
+       last(): the last beginning this device has seen. start({ after, known, rtt }): for the host, when both are there; known: it is the one who was here before. met(same): for the guest, when somebody has answered; same: it is the host who was there before. hear(what, x): something about the evening.
+       For the host, on(): is there a play going on, or was there one when the page was reloaded? Then a seat is kept in it. out(): is whoever has the other seat looking at something else? both(): have both of them picked up? news(state): boards, nobody (no exchange to be had), waiting, ringing, taken, copy, up, quiet, bye, late, moved. keep(): there is something new to remember. */
     constructor(o) {
-      this.o = o; this.number = o.number; this.word = o.word || ''; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.old = ''; this.oldTill = 0; this.state = ''; this.no = ''; this.noAt = 0; this.peer = null; this.callers = new Map(); this.met = []; this.asks = new Map(); this.shy = 0; this.deaf = this.lame = -9999; this.over = false; this.busy = false; this.ex = null;
+      this.o = o; this.number = o.number; this.word = o.word || ''; this.host = !!o.host; this.me = G.token(12); this.pass = o.pass || (o.host ? G.token(24) : ''); this.old = ''; this.oldTill = 0; this.left = this.host && o.pass && o.last && o.last() > 0 ? now() : -Infinity; this.state = ''; this.no = ''; this.noAt = 0; this.peer = null; this.callers = new Map(); this.met = []; this.asks = new Map(); this.shy = 0; this.deaf = this.lame = -9999; this.awake = now(); this.here = -Infinity; this.over = false; this.busy = false; this.ex = null;
       this.n = Math.floor(Math.random() * 1e6); this.slot = new Map(); this.sent = -99; this.rang = -9999; this.hope = Date.now(); this.direct = new Direct(this); this.look();
       this.ready = this.begin().catch(e => { this.state = 'nobody'; o.news('nobody', e); });
     }
     get from() { return this.host ? 0 : 1; }
+    get on() { return !!this.o.on && this.o.on(); }
     async begin() {
       const p = await place(this.number, this.word); this.pair = await S.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']); this.pub = b64(await S.exportKey('raw', this.pair.publicKey)); if (this.over) return;
       this.at = p.at; this.doors = this.host ? [p.own, p.key].filter(Boolean) : [p.own || p.key]; const [a, b] = this.host ? ['/a', '/b'] : ['/b', '/a'];
@@ -91,7 +94,7 @@
       for (const p of [this.peer, ...this.callers.values()]) {
         if (!p || !p.key) continue; let x; try { x = await open(p.key, b); } catch (e) { continue; } if (this.over || !Array.isArray(x) || p !== this.peer && this.callers.get(p.id) !== p) return;
         const n = x.shift(); if (!whole(n) || n <= p.top - 400 || p.had.has(n)) return; p.had.add(n); p.top = Math.max(p.top, n); for (const k of p.had) if (k <= p.top - 400) p.had.delete(k); else break;
-        if (p !== this.peer) this.take(p); this.took(x, board); return;
+        if (p !== this.peer) { if (!this.free(p)) { this.callers.delete(p.id); return; } this.take(p); } this.took(x, board); return;          // it may have begun with the other one while this one was on the way to the seat
       }
     }
     async atDoor(door, x) { const b = await seal(door, this.from, x); if (!this.over) this.ex.put(b); }
@@ -100,13 +103,16 @@
       const e = this.o.last ? this.o.last() : 0, k = G.token(8), t = now(); for (const [x, at] of this.asks) if (t - at > 20000) this.asks.delete(x); this.asks.set(k, t);
       await this.atDoor(this.doors[0], { v: V, rules: this.o.rules, me: this.me, pub: this.pub, k, e, out: G.unseen() ? 1 : 0, proof: this.pass ? await digest(this.pass + this.pub) : '' });
     }
-    /* May this caller sit down, although there is somebody in the seat, or was a moment ago? Whoever has it now can come back at any time (1), and whoever had it before them for a minute or two (2);
-       but a page that nobody is looking at takes nobody's seat. It may have been forgotten, on another device, and its owner is the one who is sitting there.
-       Anybody else must wait until there has been nobody for a good while; or, if there is no play yet, until whoever is there looks at something else. */
-    free(p, known, out) {
-      const ago = now() - p.heard, on = !!this.o.on && this.o.on(); if (ago > (on && !p.left ? 45000 : 8000)) return true;
-      return known === 1 ? !out || ago > 3000 : !out && (known === 2 || !on && !!this.o.out && this.o.out());
+    /* May this caller sit down, although there is somebody in the seat, or was a moment ago? In the middle of a play it belongs to whoever is playing: they can come back to it at any time (known: 1), and anybody else must wait until there has been nobody for a good while. It is the same if it was this page that has been away (left). Only if they have closed theirs (p.left), it is less for somebody who has the link as well (own): it will be another device of theirs.
+       As long as nothing has begun, whoever has come by the link goes before anybody who has only the number; whoever was in the play before the other one came, for a minute or two (2), before anybody who has no more than they have; and whoever is looking before somebody who is not.
+       But a page that nobody is looking at takes nobody's seat. It may have been forgotten, on another device, and its owner is the one who is sitting there. */
+    free({ known, own, out }) {
+      this.listen(); const p = this.peer, on = this.on, last = p ? p.heard : this.left, ago = now() - (last > -Infinity ? Math.max(last, this.here) : last); if (ago > (on && !(own && p && p.left) ? 45000 : 8000)) return true;
+      if (known === 1) return !out || ago > 3000; if (on || out) return false;
+      const link = !!p && p.own; return own && !link || known === 2 && own === link || !!p && !!this.o.out && this.o.out();
     }
+    /* Nobody is late as long as we could not have heard them: this page has been asleep, or has had no board. */
+    listen() { const t = now(); if (t - this.awake > 20000 || !this.direct.good && !this.ex.up.length) this.here = t; this.awake = t; }
     /* The host hears it.
        A caller is only a caller until they have said something with the new key. Anybody who watches the boards can play an old ring back to us, as often as they like:
        then there is one more name in the book, and it never says anything, because what it said last time was said with another key. */
@@ -115,23 +121,23 @@
       if (q) { if (q.key && t - q.told > 150) { q.told = t; q.k = m.k; await this.pickUp(q); } return; } if (t < this.shy) return;
       if (m.v !== V || m.rules && this.o.rules && m.rules !== this.o.rules) { if (!(p && p.up && t - p.heard < 5000)) { this.no = 'copy'; this.noAt = t; this.look(); } await this.atDoor(door, { v: V, you: m.me, k: m.k, no: 'copy' }); return; }
       this.met = this.met.filter(x => t - x < 1000); if (this.met.length > 20) return; this.met.push(t); this.callers.set(id, {}); if (this.callers.size > 24) this.callers.delete(this.callers.keys().next().value);
-      const known = !m.proof ? 0 : m.proof === await digest(this.pass + m.pub) ? 1 : this.old && t < this.oldTill && m.proof === await digest(this.old + m.pub) ? 2 : 0; if (p && p === this.peer && p.up && !this.free(p, known, !!m.out)) { this.callers.delete(id); await this.atDoor(door, { v: V, you: m.me, k: m.k, no: 'taken' }); return; }
+      const known = !m.proof ? 0 : m.proof === await digest(this.pass + m.pub) ? 1 : this.old && t < this.oldTill && m.proof === await digest(this.old + m.pub) ? 2 : 0, own = this.doors.length > 1 && door === this.doors[0]; if (!this.free({ known, own, out: !!m.out })) { this.callers.delete(id); await this.atDoor(door, { v: V, you: m.me, k: m.k, no: 'taken' }); return; }
       const n = await this.meet(m.me, m.pub, G.token(16)).catch(() => null); if (!this.callers.has(id)) return; if (!n) { this.callers.delete(id); return; }
-      n.k = m.k; n.after = whole(m.e); n.known = known; n.door = door; n.told = now(); this.callers.set(id, n); await this.pickUp(n);
+      n.k = m.k; n.after = whole(m.e); n.known = known; n.own = own; n.out = !!m.out; n.door = door; n.told = now(); this.callers.set(id, n); await this.pickUp(n);
     }
     /* It really is somebody. If it is the same person in another window, the first window is told, or the two would go on taking the line from each other.
-       If it is somebody new, whoever was here before may still come back for a minute or two (2). */
+       If it is somebody new, in the middle of a play, then whoever was in it may still come back for a minute or two (2). */
     take(q) {
-      const p = this.peer; if (p && p.up && q.known) this.sealed(p, null, 'moved'); if (q.known !== 1) { this.old = q.known ? '' : this.pass; this.oldTill = now() + 120000; this.pass = G.token(24); }
+      const p = this.peer; if (p && p.up && q.known) this.sealed(p, null, 'moved'); if (q.known !== 1) { if (this.on) { this.old = this.pass; this.oldTill = now() + 120000; } else if (q.known) this.old = ''; this.pass = G.token(24); }
       this.callers.clear(); this.peer = q; q.up = true; q.heard = now(); this.no = ''; this.direct.drop(); this.direct.next = this.direct.tries = 0; if (this.o.keep) this.o.keep(); this.beat();
     }
     async pickUp(p) { return this.atDoor(p.door, { v: V, rules: this.o.rules, you: p.me, k: p.k, me: this.me, pub: this.pub, salt: p.salt, proof: await digest(this.pass + p.pub + this.pub + p.salt + p.k) }); }
-    /* In the middle of a call the guest listens at once only to the host who was there before. To anybody else who has the number, only when there has been nobody for a good while. */
+    /* In the middle of a call the guest listens at once only to the host who was there before. To anybody else who has the number, only when there has been nobody for a good while. (At the door that the link leads to, there is nobody else.) */
     async answered(m) {
       if (m.you !== this.me || !(now() - this.asks.get(m.k) < 20000)) return; if (m.no) { this.no = m.no === 'taken' ? 'taken' : 'copy'; this.noAt = now(); this.look(); return; }
       const p = this.peer; if (!text(m.me, 40) || !text(m.pub, 120) || !text(m.salt, 40) || p && (p.id === m.me + m.pub && p.salt === m.salt || p.up && now() - p.heard < 2500)) return;
-      if (p && p.up && now() - p.heard < 15000 && m.proof !== await digest(this.pass + this.pub + m.pub + m.salt + m.k)) return;          // while we look at this one, the right one may be answering too, and must not find us busy
-      if (this.busy || this.peer !== p) return; this.busy = true; this.asks.clear(); try { this.peer = await this.meet(m.me, m.pub, m.salt); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat(); } finally { this.busy = false; }
+      const same = m.proof === await digest(this.pass + this.pub + m.pub + m.salt + m.k); if (!same && !this.word && p && p.up && now() - p.heard < 15000) return;          // while we look at this one, the right one may be answering too, and must not find us busy
+      if (this.busy || this.peer !== p) return; this.busy = true; this.asks.clear(); try { this.peer = await this.meet(m.me, m.pub, m.salt); if (this.o.met) this.o.met(same); this.no = ''; this.direct.drop(); this.direct.gen = 0; this.beat(); } finally { this.busy = false; }
     }
     /* Out of my key and theirs, and a pinch of salt that the host has just thought of, a key that only the two of us have, and only this once. */
     async meet(me, pub, salt) {
@@ -149,7 +155,7 @@
       if (what === 'ping') {
         const q = board || this.direct, t = now(); if (typeof a === 'number' && !(t - q.answeredAt < 100)) { q.answeredAt = t; if (board) this.sealed(p, [board], 'pong', a); else this.direct.put(['pong', a]); }          // after a minute's sleep there are a hundred of them, all at once
         if (!this.host && text(b, 40) && b !== this.pass) { this.pass = b; if (this.o.keep) this.o.keep(); }
-      } else if (what === 'pong') { const ms = now() - a; if (ms >= 0 && ms < 20000) { if (board) { board.rtt = board.rtt === null ? ms : board.rtt * 0.6 + ms * 0.4; board.at = now(); } p.rtt = ms; if (this.host && !p.begun) { p.begun = true; this.o.start({ after: p.after, known: !!p.known, rtt: ms }); } } }
+      } else if (what === 'pong') { const ms = now() - a; if (ms >= 0 && ms < 20000) { if (board) { board.rtt = board.rtt === null ? ms : board.rtt * 0.6 + ms * 0.4; board.at = now(); } p.rtt = ms; if (this.host && !p.begun) { p.begun = true; this.o.start({ after: p.after, known: p.known === 1, rtt: ms }); } } }
       else if (what === 'sdp') this.direct.sdpFrom(a, b).catch(() => this.direct.fail());
       else if (what === 'two') { if (board && b & 1) this.deaf = now(); if (b & 2) this.lame = now(); if (Array.isArray(a)) for (const y of a.slice(0, 4)) if (Array.isArray(y)) this.o.hear(y[0], y[1]); }
       else if (what === 'bye') this.gone(); else if (what === 'moved' && !this.host) { this.shut(); this.state = 'moved'; this.o.news('moved'); }
@@ -165,7 +171,7 @@
     get slow() { const long = Date.now() - this.hope; return long < 120000 ? 1000 : long < 1200000 ? 4000 : 15000; }
     /* Five times a second, whatever happens. */
     beat() {
-      if (this.over) return; const t = now(), p = this.peer, lost = !p || !p.up || t - p.heard > 3000, slow = this.slow;
+      if (this.over) return; this.listen(); const t = now(), p = this.peer, lost = !p || !p.up || t - p.heard > 3000, slow = this.slow;
       if (!this.host && Date.now() - this.hope > LATE) { this.gone('late'); return; }
       if (!this.host && lost && t - this.rang > slow) { this.rang = t; this.ring().catch(() => {}); }
       if (p) {
@@ -179,7 +185,7 @@
     /* The page can be seen again. Nobody knows what has become of the line in the meantime. */
     wake() { this.hope = Date.now(); if (this.ex) this.ex.wake(true); this.direct.next = 0; this.direct.tries = 0; this.rang = -9999; if (this.peer) this.peer.pinged = -9999; }
     /* They have hung up, or nothing has been heard of them for hours (late). The host's number is still good, but not for the next few seconds: whoever is here may have had enough, and must have time to say so. The guest has nobody to talk to. */
-    gone(why) { this.peer = null; this.callers.clear(); this.direct.drop(); if (this.host) { this.shy = now() + 4000; this.old = ''; this.pass = G.token(24); this.o.news('bye'); this.state = 'bye'; this.look(); } else { this.shut(); this.state = why || 'bye'; this.o.news(this.state); } }
+    gone(why) { this.peer = null; this.callers.clear(); this.direct.drop(); if (this.host) { this.shy = now() + 4000; this.left = -Infinity; this.old = ''; this.pass = G.token(24); this.o.news('bye'); this.state = 'bye'; this.look(); } else { this.shut(); this.state = why || 'bye'; this.o.news(this.state); } }
     shut() { this.over = true; clearInterval(this.timer); clearTimeout(this.later); this.direct.drop(); if (this.ex) this.ex.close(); }
     close() { if (this.over) return; this.direct.put(['bye']); const p = this.tell('bye'), end = () => this.shut(); this.o = Object.assign({}, this.o, { news() {}, hear() {}, start() {} }); p.then(() => setTimeout(end, 200), end); }
   }

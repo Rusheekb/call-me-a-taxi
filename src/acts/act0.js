@@ -20,7 +20,11 @@
       for (const p of w.players) { p.still = true; p.unseen = true; }
     },
     *play(d) {
-      const s = d.title = { up: { edie: 0, gus: 0 }, ask: 1, cross: -1, line: '', lineT: 0, pick: null, t: 0 }, off = { edie: false, gus: false };
+      const g = d.game, places = () => (g && g.places) || {}, off = { edie: false, gus: false }, s = d.title = {
+        up: { edie: 0, gus: 0 }, ask: 1, cross: -1, line: '', lineT: 0, pick: null, t: 0,
+        /* They have changed parts. Whatever each of them has done so far goes with them. */
+        turned() { for (const o of [off, this.up, this.pick && this.pick.at]) if (o) [o.edie, o.gus] = [o.gus, o.edie]; if (this.pick) this.pick.by = places(); },
+      };
       d.fork(function* () { for (;;) { s.t++; s.lineT++; for (const who of WHO) s.up[who] = approach(s.up[who], off[who] ? 1 : 0, 0.07); s.ask = approach(s.ask, s.cross >= 0 ? 0 : 1, 0.05); yield 1; } });
 
       /* Which of you is the funny one? */
@@ -37,14 +41,18 @@
       s.cross = 1; d.emit('beeps', { x: 480, y: 320 }); yield 116;
       d.sfx('engaged', { on: true });
 
-      /* Somebody has been here before. On two devices it may be only one of them, and then it is for that one to say. */
-      const g = d.game, by = (g && g.places) || {}, has = WHO.filter(who => by[who] > 1);
-      if (has.length) {
-        s.pick = { at: 0, by }; let n = 0, who = null;
-        yield () => { n++; for (const k of has) { if (d.hit(k, L)) { s.pick.at = 0; d.emit('flick', {}); } if (d.hit(k, R)) { s.pick.at = 1; d.emit('flick', {}); } } who = has.find(k => d.hit(k, C)); return n > 20 && !!who; };
-        d.sfx('engaged', { on: false });
-        if (s.pick.at === 0) { g.goOn(who); yield () => false; }
-        s.pick = null; g.fresh(); yield () => false;
+      /* Somebody has been here before. On two devices it may be only one of them, and then it is for that one to say. If it is both, each has a light of their own: nobody moves it for them just as they press.
+         What comes of GO ON comes down the line. If they are still here after a second, nothing has come of it, and they are asked again. */
+      const has = () => WHO.filter(who => places()[who] > 1);
+      while (has().length) {
+        s.pick = { at: { edie: 0, gus: 0 }, by: places() }; let n = 0, who = null;
+        yield () => {
+          who = has().find(k => d.hit(k, C)); if (++n > 20 && who) return true;
+          for (const k of has()) for (const [key, at] of [[L, 0], [R, 1]]) if (d.hit(k, key)) { for (const q of g.two ? [k] : WHO) s.pick.at[q] = at; d.emit('flick', {}); }
+          return false;
+        };
+        d.sfx('engaged', { on: false }); if (s.pick.at[who]) { s.pick = null; g.fresh(); yield () => false; }
+        g.goOn(who); yield 60; s.pick = null; d.sfx('engaged', { on: true });
       }
 
       for (const text of STORY) {

@@ -79,8 +79,9 @@
   /* Hints are written with the usual keys. If somebody has changed theirs, or picked up a gamepad, say those. */
   const USUAL = { W: [0, 'J'], S: [0, 'B'], '↑': [1, 'J'], '↓': [1, 'B'] };
   props.named = text => text.replace(/(?<![’'\w])[WS](?![’'\w])|[↑↓]/g, k => G.input.label(...USUAL[k]));
+  /* seat: whose key it is. With a device each, the other one's does not want pressing here: it is paler, and never lit. */
   props.keycap = function (r, x, y, label, o) {
-    o = o || {};
+    o = o || {}; if (o.seat !== undefined && G.input.solo !== null && G.input.solo !== o.seat) o = Object.assign({}, o, { lit: false, alpha: (o.alpha === undefined ? 1 : o.alpha) * 0.72 });
     const c = r.c, size = o.size || 13, wide = Math.max(size * 1.75, (() => { c.font = G.font(size * 1.12, 'gothic'); return c.measureText(label).width; })() + size * 0.95), h = size * 1.62, d = o.down ? 1.6 : 0;
     c.save(); c.translate(x, y); if (o.alpha !== undefined) c.globalAlpha *= o.alpha;
     if (o.lit) { const p = 0.5 + 0.5 * Math.sin(r.t * 0.13), g = c.createRadialGradient(0, 0, 2, 0, 0, wide * 1.15); g.addColorStop(0, `rgba(255,226,140,${0.55 + 0.3 * p})`); g.addColorStop(1, 'rgba(255,210,110,0)'); c.fillStyle = g; c.fillRect(-wide * 1.2, -wide * 1.2, wide * 2.4, wide * 2.4); }
@@ -111,8 +112,7 @@
     let px = x - all / 2;
     c.beginPath(); if (c.roundRect) c.roundRect(px - 9, y - 17, all + 18, 34, 17); else c.rect(px - 9, y - 17, all + 18, 34); c.fillStyle = 'rgba(27,20,16,0.82)'; c.fill();
     if (note) { c.font = G.font(16, 'text', 'italic'); c.fillStyle = PAL.card; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(note, px, y + 0.5); px += tw; }
-    const mine = G.input.solo === null || G.input.solo === seat; if (!mine) c.globalAlpha = 0.72;          // it does not want pressing here
-    caps.forEach((l, i) => { props.keycap(r, px + widths[i] / 2 - 2, y - 1, l, { size: 15, lit: mine, down: r.d.held && keys.length === 1 && r.d.held(who, G.BTN[keys[0]]) }); px += widths[i]; });
+    caps.forEach((l, i) => { props.keycap(r, px + widths[i] / 2 - 2, y - 1, l, { size: 15, seat, lit: true, down: r.d.held && keys.length === 1 && r.d.held(who, G.BTN[keys[0]]) }); px += widths[i]; });
     c.restore();
   };
 

@@ -41,6 +41,18 @@ function phone(urls, o) { const p = { news: [], heard: [], starts: [], kept: 0 }
 /* EXCHANGES is read a little later than the line is made, so nobody else may change it in the meantime. */
 let turn = Promise.resolve(); const ring = (urls, o) => (turn = turn.then(async () => { const p = phone(urls, o); await p.line.ready; return p; }));
 const both = async (urls, a, b, ms) => { const n = number(), h = await ring(urls, Object.assign({ number: n, host: true }, a)), g = await ring(urls, Object.assign({ number: n }, b)); await until('both of them on the line', () => h.starts.length && g.line.state === 'up' && h.line.state === 'up', ms); return [h, g, n]; };
+/* On the direct way each of them learns where the other one lives. */
+test('nobody says where they are before both of them have picked up, and then only to the one who is there now', async () => {
+  const x = await exchange(0, { slow: 5 }), made = []; globalThis.RTCPeerConnection = class {
+    constructor() { made.push(this); this.signalingState = 'stable'; this.connectionState = 'new'; this.localDescription = this.remoteDescription = null; }
+    createDataChannel() { return { readyState: 'connecting', bufferedAmount: 0 }; } close() {} async createOffer() { return { type: 'offer', sdp: 'o' }; } async createAnswer() { return { type: 'answer', sdp: 'a' }; } async setLocalDescription(d) { this.localDescription = d; } async setRemoteDescription(d) { this.remoteDescription = d; } async addIceCandidate() {}
+  };
+  try {
+    const up = [false, false], kinds = () => made.map(p => (p.localDescription || {}).type), [h, g, n] = await both([x.url], { both: () => up[0], on: () => up[0] }, { both: () => up[1] }); await wait(1200); assert.deepStrictEqual(kinds(), [], 'they have only just rung'); up[0] = true; await until('the host offers', () => made.length === 1, 1500); await wait(2300); assert.deepStrictEqual(kinds(), ['offer'], 'but the other one has not picked up'); up[1] = true; await until('and now they have', () => made.length === 2, 3000); await until('the answer', () => made[0].remoteDescription, 2000); assert.deepStrictEqual(kinds(), ['offer', 'answer']);
+    /* he has been gone for so long that somebody else sits down. On her stage it is still the middle of the play, until it begins again */
+    g.line.shut(); h.line.peer.heard -= 46000; h.line.o.start = () => { up[0] = false; h.starts.push(1); }; const c = await ring([x.url], { number: n, both: () => true }); await until('somebody else', () => h.starts.length === 2 && c.line.state === 'up'); await wait(700); assert.deepStrictEqual(kinds(), ['offer', 'answer'], 'and he is told where she lives'); await over(x, h, g, c);
+  } finally { delete globalThis.RTCPeerConnection; }
+});
 const over = async (x, ...l) => { for (const p of l) if (p) p.line.close(); await wait(300); for (const e of [].concat(x)) await e.close(); };
 
 test('on the telephone', live, async t => {
@@ -88,7 +100,8 @@ test('on the telephone', live, async t => {
     let play = false, out = false; const x = await exchange(0, { slow: 5 }), hidden = p => { const say = p.line.atDoor.bind(p.line); p.line.atDoor = (door, m) => say(door, Object.assign(m, { out: 1 })); }, [h, g, n] = await both([x.url], { on: () => play, out: () => out }); await until('the password', () => g.line.pass); const pass = g.line.pass;
     const y = await ring([x.url], { number: n }); await until('taken', () => y.has('taken')); assert.strictEqual(h.starts.length, 1); out = true; await until('whoever is looking has it', () => h.starts.length === 2 && y.line.state === 'up', 3000); out = false; play = true;          // his telephone; and the first page lies about on another table
     hidden(g); g.line.peer.heard -= 20000; await wait(2600); assert.strictEqual(h.starts.length, 2, 'the old page has taken it back'); h.line.peer.heard -= 20000; await wait(1300); assert.strictEqual(h.starts.length, 2, 'as soon as he was away for a moment'); assert.strictEqual(y.line.state, 'up');
-    delete g.line.atDoor; g.line.peer.heard -= 20000; await until('but if somebody looks at it, it was theirs two minutes ago', () => h.starts.length === 3 && g.line.state === 'up', 4000); await over(x, h, g, y);
+    /* and if he looks at the old page again, that is no reason to take her partner away from her in the middle of a scene. Or before it: they have never played together on that one */
+    delete g.line.atDoor; g.line.peer.heard -= 20000; await until('taken', () => g.line.state === 'taken', 4000); play = false; await wait(1300); assert.strictEqual(h.starts.length, 2); assert.strictEqual(y.line.state, 'up'); assert.ok(!y.has('moved')); await over(x, h, g, y);
   });
 
   say('one of them comes back with another copy, in the middle of the evening, and both of them hear of it', async () => {
@@ -156,11 +169,52 @@ test('on the telephone', live, async t => {
     const h2 = await ring([x.url], { number: n, host: true, pass }); await until('the right one is back', () => h2.starts.length === 1, 4000); assert.strictEqual(g.line.peer.me, h2.line.me); h2.line.shut(); g.line.peer.heard -= 16000; await until('nobody has come back, and somebody else has the number now', () => f.starts.length === 1, 9000); await over(x, f, g);
   });
 
-  say('whoever was here before can come back even if somebody else has sat down in the meantime, for a minute or two', async () => {
-    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); const pass = g.line.pass; g.line.shut(); h.line.peer.heard -= 50000; const c = await ring([x.url], { number: n }); await until('somebody else', () => h.starts.length === 2 && c.line.state === 'up' && c.line.pass); assert.strictEqual(h.starts[1].known, false);
-    const g2 = await ring([x.url], { number: n, pass }); await until('the one who was here', () => h.starts.length === 3 && g2.line.state === 'up' && c.has('moved')); assert.strictEqual(h.starts[2].known, true); await until('a new password', () => g2.line.pass !== pass); assert.notStrictEqual(h.line.pass, c.line.pass); assert.strictEqual(h.line.pass, g2.line.pass);
+  say('whoever was in the play can come back even if somebody else has sat down in the meantime, for a minute or two, and until something has begun with them', async () => {
+    let play = true; const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url], { on: () => play }); await until('the password', () => g.line.pass); const pass = g.line.pass; g.line.shut(); h.line.peer.heard -= 50000; const c = await ring([x.url], { number: n }); await until('somebody else', () => h.starts.length === 2 && c.line.state === 'up' && c.line.pass); assert.strictEqual(h.starts[1].known, false);
+    const g2 = await ring([x.url], { number: n, pass }); await until('she has picked up, and is playing with whoever is there', () => g2.line.state === 'taken'); assert.strictEqual(h.starts.length, 2); play = false; g2.line.rang = -9999;          // but no: they are both still at the telephones
+    await until('the one who was here', () => h.starts.length === 3 && g2.line.state === 'up' && c.has('moved')); assert.strictEqual(h.starts[2].known, false, 'it begins with the telephones, and she is told who it is'); await until('a new password', () => g2.line.pass !== pass); assert.notStrictEqual(h.line.pass, c.line.pass); assert.strictEqual(h.line.pass, g2.line.pass);
     /* but not the next day */
-    const late = h.line.pass; g2.line.shut(); h.line.peer.heard -= 50000; const d = await ring([x.url], { number: n }); await until('somebody else again', () => h.starts.length === 4 && d.line.state === 'up'); h.line.oldTill -= 130000; const g3 = await ring([x.url], { number: n, pass: late }); await until('taken', () => g3.has('taken')); assert.strictEqual(h.starts.length, 4); await over(x, h, d, g3);
+    play = true; const late = h.line.pass; g2.line.shut(); h.line.peer.heard -= 50000; const d = await ring([x.url], { number: n }); await until('somebody else again', () => h.starts.length === 4 && d.line.state === 'up'); play = false; h.line.oldTill -= 130000; const g3 = await ring([x.url], { number: n, pass: late }); await until('taken', () => g3.has('taken')); assert.strictEqual(h.starts.length, 4); await over(x, h, d, g3);
+  });
+
+  say('she reloads the page in the middle of the play, and the seat is kept for whoever was in it', async () => {
+    const met = [], x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url], { on: () => true }, { met: same => met.push(same) }); await until('the password', () => g.line.pass); const pass = h.line.pass, c = await ring([x.url], { number: n }); await until('somebody else, who will not go away', () => c.has('taken')); const again = o => ring([x.url], Object.assign({ number: n, host: true, pass, on: () => true, last: () => 7 }, o));
+    g.line.peer.heard = performance.now() + 2500; h.line.shut(); const h2 = await again(); await until('he is back', () => h2.starts.length > 0, 9000); assert.deepStrictEqual([h2.starts.length, h2.starts[0].known, h2.line.peer.me], [1, true, g.line.me], 'somebody else was quicker'); assert.strictEqual(c.starts.length, 0); assert.deepStrictEqual(met, [false, true], 'he does not know her again');
+    /* he does not come back. Then it is as if she had been here all the time: after a good while somebody else may try, and for a minute or two he can still come */
+    g.line.shut(); h2.line.shut(); const h3 = await again(); await wait(2300); assert.strictEqual(h3.starts.length, 0); assert.strictEqual(c.line.state, 'taken'); h3.line.left -= 46000; await until('somebody else', () => h3.starts.length === 1 && c.line.state === 'up', 3000); assert.strictEqual(h3.starts[0].known, false); h3.line.o.on = () => false; const g2 = await ring([x.url], { number: n, pass }); await until('and there he is', () => h3.starts.length === 2 && g2.line.state === 'up');
+    /* and if there was nobody, or whoever was there has hung up, nobody has to wait */
+    for (const o of [{ last: () => 0, on: () => false }, {}]) { h3.line.shut(); c.line.shut(); g2.line.shut(); const h4 = await again(o), k = o.last ? null : await ring([x.url], { number: n, pass }); if (k) { await until('he is back', () => h4.starts.length === 1); k.line.close(); await until('and has had enough', () => h4.has('bye')); h4.line.shy = 0; } const had = h4.starts.length, d = await ring([x.url], { number: n }); await until('at once', () => h4.starts.length === had + 1 && d.line.state === 'up', 2500); await over([], h4, d); }
+    await over(x);
+  });
+
+  say('her laptop has been asleep, or without a board, and whoever was in the play is not late because of that', async () => {
+    const x = await exchange(0, { slow: 5 }); await Promise.all(['asleep', 'cut off'].map(async why => {
+      const y = why === 'asleep' ? x : await exchange(0, { slow: 5 }), [h, g, n] = await both([y.url], { on: () => true }); await until('the password', () => g.line.pass); const c = await ring([y.url], { number: n }); await until('somebody else, who will not go away', () => c.has('taken')); g.line.peer.heard = performance.now() + 1500;
+      if (why === 'asleep') { h.line.awake -= 90000; h.line.peer.heard -= 90000; } else { y.o.deaf = true; y.cut(); await until('no board', () => !h.line.ex.up.length); await wait(300); h.line.peer.heard -= 90000; y.o.deaf = false; for (const p of [h, c, g]) p.line.wake(); await until('boards', () => h.line.ex.up.length && c.line.ex.up.length, 9000); }
+      await wait(4500); assert.deepStrictEqual([h.starts.length, h.line.peer.me, h.line.state, g.line.state, c.line.state], [1, g.line.me, 'up', 'up', 'taken'], 'somebody else was quicker, when she had been ' + why); await over(y === x ? [] : y, h, g, c);
+    })); await over(x);
+  });
+
+  say('whoever has the link comes before somebody who has only the number, as long as nothing has begun', async () => {
+    let play = false; const x = await exchange(0, { slow: 5 }), n = number(), word = G.token(16), h = await ring([x.url], { number: n, host: true, word, on: () => play }), c = await ring([x.url], { number: n }); await until('with the number', () => h.starts.length === 1 && c.line.state === 'up'); play = true;
+    const g = await ring([x.url], { number: n, word }); await until('taken', () => g.has('taken')); assert.strictEqual(h.starts.length, 1); play = false; await until('with the link', () => h.starts.length === 2 && g.line.state === 'up', 3000); await until('the other one is told', () => c.line.state === 'taken', 9000); await wait(1300); assert.strictEqual(h.starts.length, 2, 'they go on taking it from each other');
+    const g2 = await ring([x.url], { number: n, word }); await until('taken', () => g2.has('taken')); assert.strictEqual(h.starts.length, 2);
+    /* not even if somebody with only the number has been in the play before. The one with the link was away for a while, or came to it later */
+    const was = h.line.pass; play = true; g2.line.shut(); g.line.shut(); await wait(100); h.line.peer.heard -= 46000; c.line.peer.heard -= 20000; await until('with the number, after a good while', () => h.starts.length === 3 && c.line.state === 'up', 6000); await until('the password', () => c.line.pass && c.line.pass !== was); c.line.sealed = async () => {}; c.line.peer.heard = performance.now() + 9000; await wait(100); h.line.peer.heard -= 46000;
+    const g3 = await ring([x.url], { number: n, word }); await until('with the link, after a good while', () => h.starts.length === 4 && g3.line.state === 'up', 6000); play = false; delete c.line.sealed; c.line.peer.heard = c.line.rang = -9999; await until('taken', () => c.line.state === 'taken', 6000); await wait(1200); assert.strictEqual(h.starts.length, 4); assert.ok(!g3.has('moved')); await over(x, h, c, g3);
+  });
+
+  say('he has opened the link on one device, and typed the number into another', async () => {
+    let play = false, out = false; const x = await exchange(0, { slow: 5 }), n = number(), word = G.token(16), h = await ring([x.url], { number: n, host: true, word, on: () => play, out: () => out }), g = await ring([x.url], { number: n, word }); await until('with the link', () => h.starts.length === 1 && g.line.state === 'up');
+    const c = await ring([x.url], { number: n }); await until('taken', () => c.has('taken')); out = true; await until('he has put the first one away', () => h.starts.length === 2 && c.line.state === 'up', 4000); out = false; await until('and looks at it again', () => h.starts.length === 3 && g.line.state === 'up', 6000);
+    /* in the middle of the play: the page with the link is closed */
+    play = true; await until('taken', () => c.line.state === 'taken', 9000); g.line.shut(); await wait(100); h.line.peer.left = true; h.line.peer.heard -= 9000; await wait(2600); assert.strictEqual(h.starts.length, 3, 'somebody who has only the number was let in after a few seconds'); assert.strictEqual(c.line.state, 'taken');
+    const g2 = await ring([x.url], { number: n, word }); await until('but not somebody who has the link', () => h.starts.length === 4 && g2.line.state === 'up', 4000); await over(x, h, c, g2);
+  });
+
+  say('it begins while somebody is still on their way to the seat', async () => {
+    let play = false; const x = await exchange(0, { slow: 5 }), n = number(), word = G.token(16), h = await ring([x.url], { number: n, host: true, word, on: () => play }), c = await ring([x.url], { number: n }); await until('with the number', () => h.starts.length === 1 && c.line.state === 'up');
+    const pickUp = h.line.pickUp; h.line.pickUp = function (p) { play = true; return pickUp.call(this, p); }; const g = await ring([x.url], { number: n, word }); await until('taken', () => g.has('taken'), 6000); await wait(900); assert.ok(play); assert.strictEqual(h.starts.length, 1, 'the seat was taken away in the middle of a play'); assert.strictEqual(c.line.state, 'up'); await over(x, h, c, g);
   });
 
   say('nobody can keep the line busy by playing old rings to it', async () => {

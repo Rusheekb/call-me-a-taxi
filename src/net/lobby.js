@@ -22,7 +22,7 @@
   class Lobby {
     constructor(game) {
       this.game = game; this.ui = game.ui; this.line = this.two = null; this.was = null;          // was: what we were doing before the page was reloaded
-      this.kept = 'null'; this.page = ''; this.n = 0; this.tries = 0; this.since = 0;
+      this.kept = 'null'; this.page = ''; this.n = 0; this.tries = this.looks = 0; this.since = 0;
       document.addEventListener('visibilitychange', () => { this.remember(); if (this.two && this.two !== game.two) this.two.hide(document.hidden); if (document.hidden) return; if (this.title) this.bell(false); if (this.line) { this.line.wake(); this.awake(); } });
       /* The same person, in another window: whoever picks the telephone up there has put it down here. */
       try { this.wall = new BroadcastChannel(KEY); this.wall.onmessage = e => { const l = this.line, x = e.data; if (!l || l.over || !x || x.line !== l.number + l.host || x.at === this.at) return; const seen = !document.hidden; if (x.seen === seen ? x.at > this.at : x.seen) { l.shut(); this.heard('moved'); } else this.claim(); }; } catch (e) { this.wall = null; }
@@ -107,18 +107,18 @@
     }
     /* And how good the line is, for the menu. */
     get how() {
-      const l = this.line, t = this.game.two; if (!l || !t || !t.s) return ''; const n = Math.min(5, Math.round(t.s.delay / 6)), round = l.direct.good ? '' : ' You couldn’t be connected directly, so it all goes round by the exchange.';
+      const l = this.line, t = this.game.two; if (!l || !t || !t.s) return ''; const n = Math.min(5, Math.round(t.s.delay / 6)), round = l.direct.good || !l.direct.may ? '' : ' You couldn’t be connected directly, so it all goes round by the exchange.';
       return n < 2 ? '' : `It is a long line: keys count ${['', '', 'two tenths of a second', 'three tenths of a second', 'four tenths of a second', 'half a second'][n]} late, at both ends.${round}`;
     }
 
     /* ---- the line ---- */
     async call(number, host, pass, word) {
       this.putDown(); const mine = this.calling = {}; this.since = this.began = now(); this.at = Date.now() + Math.random(); if (this.rules === undefined) this.rules = await copy('force-cache'); if (this.calling !== mine) return;
-      this.partner(host); let l = null; l = this.line = new G.Line({ number, word, host, pass, rules: this.rules, last: () => (this.two && this.two.e) || (this.was && this.was.e) || 0, hear: (what, x) => { if (this.two) this.two.hear(what, x); }, start: o => this.start(o), on: () => !!this.game.two && this.game.two === this.two && this.game.d.index > 0, out: () => !!this.two && this.two.out, keep: () => this.remember(), news: s => { if (l && this.line === l) this.heard(s); } });
+      this.partner(host); let l = null; l = this.line = new G.Line({ number, word, host, pass, rules: this.rules, last: () => (this.two && this.two.e) || (this.was && this.was.e) || 0, hear: (what, x) => { if (this.two) this.two.hear(what, x); }, start: o => this.start(o), on: () => !!(this.was && this.was.on) || !!this.game.two && this.game.two === this.two && this.game.d.index > 0, out: () => !!this.two && this.two.out, both: () => !!this.two && this.two === this.game.two && !this.two.anew && this.two.there(0) && this.two.there(1), met: same => { if (this.two) this.two.meet(same); }, keep: () => this.remember(), news: s => { if (l && this.line === l) this.heard(s); } });
       this.calling = null; this.claim(); this.remember(); this.hall(); this.awake();
     }
     /* Whoever is going to be at the other end. */
-    partner(host) { const t = this.two = new G.Two(this.game, { host, before: !!this.was, send: (what, x) => { if (this.line && this.two === t) this.line.send(what, x); } }); t.away = document.hidden; this.met = false; this.bell(false); }
+    partner(host) { const t = this.two = new G.Two(this.game, { host, before: !!(this.was && this.was.on), send: (what, x) => { if (this.line && this.two === t) this.line.send(what, x); } }); t.away = document.hidden; this.met = false; this.bell(false); }
     /* For the host: they are both there. known: it is whoever was here before, and not somebody who has only heard the number. Then it is on from where they were.
        With anybody else it begins with the telephones, and what has been kept from another time stays here until somebody says so. */
     start(o) {
@@ -128,11 +128,11 @@
       else { this.was = null; this.met = false; t.open({ on: false, turn: 0, far: s.far, hints: s.set.hints, after: o.after, delay }); }
     }
     heard(state) {
-      this.since = now(); if (state === 'copy') this.renew(); else if (state === 'up') this.tries = 0; if (state !== 'bye' && state !== 'moved' && state !== 'late') { this.say(); return; }
+      this.since = now(); if (state === 'copy') this.renew(); else if (state === 'up') this.tries = this.looks = 0; if (state !== 'bye' && state !== 'moved' && state !== 'late') { this.say(); return; }
       const g = this.game, l = this.line, on = g.two, them = on ? on.them : 'They', n = l.number, stay = l.host && state === 'bye'; this.was = null; if (state !== 'moved') this.last(l.host, null);
       if (stay) this.partner(true); else this.putDown(); if (on) g.alone(); else if (stay) { this.say(); return; }
-      if (state === 'moved') this.show('You are on the other one', G.el('p', {}, 'This telephone has been picked up in another window.'), this.stack(['Put this one down', () => this.back()]));
-      else this.show(state === 'late' ? 'Nobody there' : on ? them + ' has hung up' : 'They have hung up', G.el('p', {}, state === 'late' ? `It has been ringing at ${G.Line.spell(n)} for three hours. ${on ? 'The evening is kept, at both ends.' : 'They may have gone out.'}` : 'The evening is kept, at both ends.', l.host ? ` Your number is still ${G.Line.spell(n)}.` : ''), this.stack(...(l.host ? [['Wait for it to ring', () => this.hall()], ['Another number', () => this.another()]] : [['Ring again', () => this.ring(n)]]), ['Hang up', () => { this.hangUp(); this.back(); }]));
+      if (state === 'moved') this.show('You are on the other one', G.el('p', {}, 'This telephone has been picked up in another window, or on another device.'), this.stack(['Put this one down', () => this.back()]));
+      else this.show(state === 'late' ? 'Nobody there' : on ? them + ' has hung up' : 'They have hung up', G.el('p', {}, state === 'late' ? `It has been ringing at ${G.Line.spell(n)} for three hours. ${this.keeps('The evening is kept, at both ends.', 'They may have gone out.')}` : this.keeps('The evening is kept, at both ends.', (l.host ? 'They' : 'You') + ' can always ring again.'), l.host ? ` Your number is still ${G.Line.spell(n)}.` : ''), this.stack(...(l.host ? [['Wait for it to ring', () => this.hall()], ['Another number', () => this.another()]] : [['Ring again', () => this.ring(n)]]), ['Hang up', () => { this.hangUp(); this.back(); }]));
     }
     /* It rings. Once, for whoever is sitting in front of it; if they are looking at something else, until they come, or for as long as anybody lets a telephone ring. */
     bell(on) {
@@ -140,9 +140,15 @@
       const ring = sec => { G.audio.phone(true); this.ringing = setTimeout(() => this.bell(false), sec * 1000); };
       if (document.hidden) { this.title = document.title; document.title = 'It’s for you'; G.audio.pause(false); ring(24); } else this.ringing = setTimeout(() => ring(1.1), 150);          // the title opens first, and wants silence
     }
+    /* Nothing is kept of an evening that has not begun, or that is over, and then nobody should be told so. */
+    keeps(yes, no) { const e = this.game.saved.line; return e && !e.over ? yes : no; }
     /* The evening begins, or begins again. */
     away() { const rung = !this.was && !this.met && this.line && this.line.host; this.was = null; if (this.shown) this.ui.toggle(false); if (!this.met) this.ui.note(`You are ${NAME[this.game.two.seat]}. ${this.game.two.them} is on the line.${document.body.classList.contains('touching') && innerHeight > innerWidth ? ' Turn this on its side: it’s a wide stage.' : ''}`); this.met = true; this.remember(); this.awake(); if (rung) this.bell(true); }
-    leave() { this.show('Hang up?', G.el('p', {}, 'The evening is kept, at both ends, for the next time one of you rings.'), this.stack(['Hang up', () => { this.hangUp(); this.ui.toggle(false); }], ['Stay on the line', () => this.ui.main()])); this.page = ''; }          // and that question stays there, even if the evening begins again behind it
+    /* That question stays there, even if the evening begins again behind it. And if it is somebody who rings again at once, there would be no time to ask for another number afterwards. */
+    leave() {
+      const l = this.line; this.show('Hang up?', G.el('p', {}, this.keeps('The evening is kept, at both ends, for the next time one of you rings.', 'You can always ring again.')),
+        this.stack(['Hang up', () => { this.hangUp(); this.ui.toggle(false); }], ...(l && l.host ? [['Hang up, and take another number', () => { this.hangUp(); this.another(); }]] : []), ['Stay on the line', () => this.ui.main()])); this.page = '';
+    }
     hangUp() { const l = this.line; this.was = null; if (l) this.last(l.host, null); this.putDown(); if (l) l.close(); if (this.game.two) this.game.alone(); }
     putDown() { this.bell(false); if (this.line && !this.line.over) this.line.close(); this.line = this.two = this.calling = null; this.ui.news(''); if (!this.was) { this.remember(); this.tidy(); } this.doze(); }
     /* The number goes from the address, or a reload would ring it again. */
@@ -156,14 +162,15 @@
     /* A telephone that has gone dark has hung up, as far as the other one can tell. So it stays awake, on the line and while it waits for it to ring; but it does not lie on the table with its light on all night. */
     async awake() { try { if (this.line && (this.game.two || now() - this.began < WAIT) && !document.hidden && navigator.wakeLock && (!this.lock || this.lock.released)) this.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* then they must keep touching it */ } }
     doze() { if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } }
-    /* One of the two copies is old, and nobody can say which. So both look for a newer one, and whoever finds it starts again with that. It can happen in the middle of an evening too, if one of them has reloaded the page. */
+    /* One of the two copies is old, and nobody can say which. So both look for a newer one, and whoever finds it starts again with that. It can happen in the middle of an evening too, if one of them has reloaded the page.
+       They look less and less often, and only fetch what has changed: anybody who watches the boards can play an old ring back to us, from before the last change, and it looks just like that. */
     async renew() {
       if (this.renewing || this.tries > 2 || this.game.d.index > 0 && !this.shown && !this.game.two) return; this.renewing = true;
-      const c = await copy('reload'); if (c && c !== this.rules && this.line) {
+      const c = await copy('no-cache'); if (c && c !== this.rules && this.line) {
         try { await Promise.all([location.href.split('#')[0], ...[...document.querySelectorAll('script[src], link[rel=stylesheet]')].map(e => e.src || e.href)].map(u => fetch(u, { cache: 'reload' }))); } catch (e) { /* what there is, then */ }
         this.tries++; this.remember(); location.reload(); return;
       }
-      setTimeout(() => { this.renewing = false; if (this.line && this.line.state === 'copy') this.renew(); }, 20000);
+      setTimeout(() => { this.renewing = false; if (this.line && this.line.state === 'copy') this.renew(); }, Math.min(160000, 20000 * 2 ** this.looks++));
     }
   }
   G.Lobby = Lobby;

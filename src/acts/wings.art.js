@@ -116,14 +116,14 @@
   /* A sandwich, seen from above, by two people who are both looking at it. */
   G.SHEETS.sandwich = (r, s) => {
     const c = r.c, x = 480, y = 232, S2 = s.tea; G.props.page(r, x, y, 500, 300);
-    const who = s.by === 'edie' ? 'ONE CUTS.' : 'THE OTHER ONE CHOOSES.'; G.props.fitText(c, who, x, y - 106, 26, 'display', 420, s.by === 'edie' ? 'honey' : 'teal');
+    const seat = s.by === 'edie' ? 0 : 1, solo = G.input.solo, mine = solo === null || solo === seat, who = solo === null ? ['ONE CUTS.', 'THE OTHER ONE CHOOSES.'] : mine ? ['YOU CUT.', 'YOU CHOOSE.'] : ['EDIE CUTS.', 'GUS CHOOSES.']; G.props.fitText(c, who[seat], x, y - 106, 26, 'display', 420, s.by === 'edie' ? 'honey' : 'teal');
     const cut = x - 108 + 216 * S2.cut, apart = s.stage === 'cut' ? 0 : ease.out(clamp(s.t / 14, 0, 1)) * 13, gone = s.stage === 'eat' ? ease.in(clamp(s.t / 30, 0, 1)) : 0;
     for (const side of [0, 1]) { c.save(); const mine = s.pick === side, up = s.stage === 'choose' && mine ? 7 + Math.sin(r.t * 0.12) * 2 : 0; c.translate((side ? 1 : -1) * (apart + gone * 260), -up); c.beginPath(); if (side) c.rect(cut, y - 90, 400, 190); else c.rect(cut - 400, y - 90, 400, 190); c.clip(); put(c, bread(), x, y - 8, { sx: 0.96, sy: 0.96 }); c.restore();
       if (s.stage === 'choose' && mine) { c.save(); c.strokeStyle = PAL.teal; c.lineWidth = 3; const a = side ? cut + apart : x - 116 - apart, b = side ? x + 116 + apart : cut - apart; c.strokeRect(a - 3, y - 84 - up, b - a + 6, 148); c.restore(); } }
     if (s.stage === 'cut') { c.save(); c.setLineDash([5, 4]); c.strokeStyle = PAL.crimson; c.lineWidth = 1.6; c.beginPath(); c.moveTo(cut, y - 82); c.lineTo(cut, y + 62); c.stroke(); c.restore();
       put(c, keep('wings/knife', () => bake(-9, -84, 18, 88, k => { k.shape('M-5 -30L-4 -76Q0 -84 4 -76L5 -30Z', { tint: 'pearl', tone: 'r', gap: 1.4, hw: 0.7, w: 1.2 }); k.shape(P.rect(-6, -30, 12, 32, 3), { tint: 'umber', tone: 'r', gap: 1.4, hw: 0.8, w: 1.3 }); for (const q of [-22, -8]) k.solid(P.circle(0, q, 1.5), 'gamboge'); }, { card: 1.2, seed: 135 })), cut, y - 22 + Math.sin(r.t * 0.1) * 2, { turn: Math.PI });
     }
-    const seat = s.by === 'edie' ? 0 : 1; if (s.stage !== 'eat') { G.props.keycap(r, x - 78, y + 104, G.input.label(seat, 'L'), { size: 14, down: d(r, s.by, 'L') }); G.props.keycap(r, x - 42, y + 104, G.input.label(seat, 'R'), { size: 14, down: d(r, s.by, 'R') }); G.props.keycap(r, x + 48, y + 104, G.input.label(seat, 'C'), { size: 15, lit: true }); }
+    if (s.stage !== 'eat' && !mine) G.props.fitText(c, seat ? 'Look as if you don’t mind.' : 'Watch the knife.', x, y + 110, 19, 'text', 420, 'ink', 'italic'); else if (s.stage !== 'eat') { G.props.keycap(r, x - 78, y + 104, G.input.label(seat, 'L'), { size: 14, down: d(r, s.by, 'L') }); G.props.keycap(r, x - 42, y + 104, G.input.label(seat, 'R'), { size: 14, down: d(r, s.by, 'R') }); G.props.keycap(r, x + 48, y + 104, G.input.label(seat, 'C'), { size: 15, lit: true }); }
   };
   const d = (r, who, b) => r.d.held(who, G.BTN[b]);
 })(globalThis.G = globalThis.G || {});

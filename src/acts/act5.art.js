@@ -589,7 +589,7 @@
     const u = clamp(age / 10, 0, 1), B = over(who), A0 = over(other(who)), wait = Math.max(0, age - 10), x = lerp(A0.x, B.x, ease.out(u)), y = Math.max(96, lerp(A0.y, B.y, u) - Math.sin(u * Math.PI) * 30 - Math.abs(Math.sin(wait * 0.13)) * 6 * (wait > 0 ? 1 : 0)), jump = o.key === 'J', seat = who === 'edie' ? 0 : 1, k = jump ? 1.12 + Math.sin(r.t * 0.3) * 0.05 : 1;
     if (u >= 1 && wait < 9) { c.save(); c.globalAlpha = 1 - wait / 9; c.strokeStyle = PAL[DYE[who].main]; c.lineWidth = 3; c.beginPath(); c.ellipse(B.x, B.y + 21, 10 + wait * 2.4, 4 + wait * 0.6, 0, 0, TAU); c.stroke(); c.restore(); }
     c.save(); if (sit > 0.1) c.globalAlpha = 0.45; put(c, badge(jump ? 'jump' : who), x, y, { turn: Math.sin(r.t * 0.06) * 0.08 + (1 - u) * 1.2, sx: k, sy: k * (u >= 1 && wait < 6 ? 0.82 + wait * 0.03 : 1) }); c.restore();
-    G.props.keycap(r, x, y - 0.6, G.input.label(seat, jump ? 'J' : 'R'), { size: 14.5, lit: u >= 1 && !sit, alpha: sit > 0.1 ? 0.5 : 1, down: o.part(who).kick > 4 });
+    G.props.keycap(r, x, y - 0.6, G.input.label(seat, jump ? 'J' : 'R'), { size: 14.5, seat, lit: u >= 1 && !sit, alpha: sit > 0.1 ? 0.5 : 1, down: o.part(who).kick > 4 });
     const both = o.sit > 0 && o.why === 'together', says = both ? 'TAKE TURNS' : jump ? 'JUMP' : o.names ? (who === o.front ? 'FRONT' : 'BACK') : null;
     if (says) { c.save(); c.translate(both ? o.x : x, y - 32); c.rotate(-0.06); c.font = G.font(15.5, 'fat'); const w = c.measureText(says).width + 14; c.fillStyle = PAL[both ? 'card' : jump ? 'crimson' : DYE[who].main]; c.strokeStyle = PAL.ink; c.lineWidth = 1.3; c.beginPath(); c.rect(-w / 2, -10, w, 20); c.fill(); c.stroke(); c.fillStyle = both ? PAL.crimson : jump || who === 'gus' ? PAL.card : PAL.ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(says, 0, 1); c.restore(); }
   };
@@ -870,7 +870,7 @@
   A.turning = (r, s) => {
     const c = r.c; for (const [i, id, x] of [[0, 'edie', 32], [1, 'gus', S.W - 32]]) {
       const lit = s.tell && !s.did[id], y = 342; c.save(); c.fillStyle = 'rgba(27,20,16,0.82)'; c.beginPath(); c.roundRect(x - 31, y - 16, 62, 48, 9); c.fill(); c.strokeStyle = PAL.gamboge; c.lineWidth = 1.1; c.stroke();
-      ['L', 'R'].forEach((k, q) => G.props.keycap(r, x + (q ? 13.6 : -13.6), y - 1, G.input.label(i, k), { size: 13, lit, down: r.d.held && r.d.held(id, G.BTN[k]) })); c.font = G.font(15.5, 'text', 'italic'); c.fillStyle = PAL.card; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('turn it', x, y + 22); c.restore();
+      ['L', 'R'].forEach((k, q) => G.props.keycap(r, x + (q ? 13.6 : -13.6), y - 1, G.input.label(i, k), { size: 13, seat: i, lit, down: r.d.held && r.d.held(id, G.BTN[k]) })); c.font = G.font(15.5, 'text', 'italic'); c.fillStyle = PAL.card; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('turn it', x, y + 22); c.restore();
     }
   };
 })(globalThis.G = globalThis.G || {});

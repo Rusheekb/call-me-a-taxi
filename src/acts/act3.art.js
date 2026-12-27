@@ -138,7 +138,7 @@
     c.font = G.font(16, 'text', 'italic'); const tw = n.note ? c.measureText(n.note).width + 8 : 0, w = tw + wide.reduce((a, b) => a + b), x = q.x + side * (R + 26) + (side < 0 ? -w : 0), bob = Math.sin(r.t * 0.12) * 1.6;
     c.beginPath(); if (c.roundRect) c.roundRect(x - 9, y - 17 + bob, w + 16, 34, 17); else c.rect(x - 9, y - 17 + bob, w + 16, 34); c.fillStyle = 'rgba(27,20,16,0.82)'; c.fill();
     if (n.note) { c.fillStyle = PAL.card; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(n.note, x, y + 0.5 + bob); }
-    c.restore(); let at = x + tw - 1.5; caps.forEach((l, i) => { G.props.keycap(r, at + wide[i] / 2, y - 1 + bob, l, { size: 15, lit: true, down: ks.length === 1 && r.d.held && r.d.held(n.who, G.BTN[ks[i]]) }); at += wide[i]; });
+    c.restore(); let at = x + tw - 1.5; caps.forEach((l, i) => { G.props.keycap(r, at + wide[i] / 2, y - 1 + bob, l, { size: 15, seat, lit: true, down: ks.length === 1 && r.d.held && r.d.held(n.who, G.BTN[ks[i]]) }); at += wide[i]; });
   };
 
   /* ---- things made of card that fly about ---- */

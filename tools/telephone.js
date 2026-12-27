@@ -16,8 +16,8 @@ const shop = () => new Promise(done => { const s = http.createServer((q, r) => {
 /* Runs in each window: the keys from the tape, the first of whatever a card suggests, and as many ticks in every frame as the line allows.
    Nobody waits for the scenery, or the tape would run ahead; and one picture in eight is enough, because tools/same.js looks after those. */
 function hands([keys, look, sums, since]) {
-  const g = G.game, T = G.Two.prototype, run = T.run, open = T.open, play = g.play, over = g.over, begun = g.begun; look = (0, eval)('(' + look + ')'); let n = 0; const E = globalThis.EVENING = { over: false, last: null, n: 0, torn: 0, round: 0, seen: [], bad: null };
-  T.run = function (gap) { for (let i = 0; i < 28; i++) run.call(this, Math.max(17, gap)); const l = document.querySelector('#write .picks button'); if (l && g.ui.writing) l.click(); if (g.two.torn.length) E.torn++; if (!G.lobby.line.direct.open) E.round++; };
+  const g = G.game, T = G.Two.prototype, run = T.run, open = T.open, play = g.play, over = g.over, begun = g.begun; look = (0, eval)('(' + look + ')'); let n = 0; const E = globalThis.EVENING = { over: false, last: null, n: 0, torn: 0, runs: 0, direct: 0, seen: [], bad: null };
+  T.run = function (gap) { for (let i = 0; i < 28; i++) run.call(this, Math.max(17, gap)); const l = document.querySelector('#write .picks button'); if (l && g.ui.writing) l.click(); if (g.two.torn.length) E.torn++; E.runs++; if (G.lobby.line.direct.open) E.direct++; };
   T.open = function (o) { open.call(this, Object.assign({}, o, { delay: 30 })); }; G.Stream.prototype.set = () => {};
   const v = g.view, draw = v.draw; let pics = 0; v.draw = function (...l) { if (pics++ % 8 === 0) draw.apply(this, l); }; Object.defineProperty(g, 'busy', { value: false });
   g.begun = function (on) { n = 0; begun.call(this, on); };                 // from here on the tape counts, and not from when the page was opened
@@ -41,6 +41,6 @@ function hands([keys, look, sums, since]) {
     if (e[0].n + e[1].n !== last) { last = e[0].n + e[1].n; since = Date.now(); } if (Date.now() - since > 15000 || errs.length) break; if (Date.now() > tell) { tell += 10000; console.log(`  ${e[0].at} and ${e[1].at}, ${Math.round(100 * e[0].n / n)} % of the evening`); } await new Promise(r => setTimeout(r, 400));
   }
   const bad = e.map(q => q.bad).filter(v => v !== null).sort((x, y) => x - y)[0], why = bad !== undefined ? `NOT THE SAME as on one device, from tick ${bad} or a little before, in ${tape.scenes.filter(l => l[1] <= bad).pop()[0]}` : !e.every(q => q.over || q.n >= far) ? 'NOT FINISHED: ' + e.map(q => `${q.at} after ${q.n} of ${n} ticks, the line is ${q.line}, "${q.news}"`).join('; ') : !round && e.some(q => q.last !== want) ? 'NOT THE SAME: ' + JSON.stringify([want, e[0].last, e[1].last]) : e.some(q => q.torn) ? 'the stages differed on the way' : '';
-  console.log(why || `the same evening at both ends and on one device, to the last digit: ${e[0].seen.length} scenes in ${Math.round((Date.now() - t0) / 1000)}s, ${e[0].round > 50 ? 'round by the exchange' : 'directly'}, ${x.told.notes} notes left at the exchange`);
+  console.log(why || `the same evening at both ends and on one device, to the last digit: ${e[0].seen.length} scenes in ${Math.round((Date.now() - t0) / 1000)}s, ${round ? 'round by the exchange' : `directly for ${Math.round(100 * e[0].direct / e[0].runs)} % of the time`}, ${x.told.notes} notes left at the exchange`);
   if (errs.length) console.log('WENT WRONG:', [...new Set(errs)].slice(0, 5).join('\n')); for (const q of browsers) await q.close(); await x.close(); s.close(); process.exit(why || errs.length ? 1 : 0);
 })().catch(e => { console.error(String(e.stack).split('\n').slice(0, 6).join('\n')); process.exit(1); });

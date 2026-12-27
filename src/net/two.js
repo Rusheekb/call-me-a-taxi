@@ -8,7 +8,7 @@
   const BUSY = 32;                                   // in with the keys: my scenery is not up yet
   const AWAY = 1, WRONG = 2;                         // on every packet: this page is out of sight; our stages differ
   const HINTS = [0, 1, 2.2], LINGER = [0, 18];
-  const ONCE = ['go', 'again', 'skip', 'top', 'swap', 'ask', 'bring'], TAKES = ['go', 'top', 'bring'], REST = 30;          // one of these at a time: both of them pressing "skip" at once is one scene, and not two
+  const ONCE = ['go', 'again', 'skip', 'top', 'swap', 'ask', 'bring'], TAKES = ['go', 'top', 'bring'], REST = 30;          // one of these at a time: both of them pressing "skip" at once is one scene, and not two. But GO ON is only pressed once, and must not get lost because somebody has just asked for a hint
   const YEAR = 315360000;                            // in tenths of a second
   const whole = (v, most) => Number.isInteger(v) && v >= 0 && v <= most;
 
@@ -40,7 +40,7 @@
     /* game: the page's, or a pretend one. send(what, x): puts it on the line, which may lose it. */
     constructor(game, o) {
       this.game = game; this.send = o.send; this.me = o.host ? 0 : 1; this.now = o.now || (() => performance.now());          // nought is the host
-      this.e = 0; this.s = null; this.met = false; this.dealt = null; this.torn = []; this.away = false; this.sent = 0; this.begun = -9999; this.before = !!o.before;          // before: this page, or the one before it, has been in an evening with them already
+      this.e = 0; this.s = null; this.met = false; this.dealt = null; this.torn = []; this.away = false; this.sent = 0; this.begun = -9999; this.before = !!o.before; this.anew = false;          // before: whoever is sitting here has picked up already, for the one who is there now, on this page or on the one before it
       this.evening = null; this.turn = 0; this.far = 0; this.kept = [0, 0]; this.help = { hints: 1, linger: [0, 0] }; this.parts = [0, 0]; this.clear();
     }
     clear() { this.door = [false, false]; this.hold = [false, false]; this.card = null; this.goes = 0; this.acc = 0; this.dry = 0; this.idle = 0; this.rest = 0; }
@@ -71,11 +71,17 @@
 
     /* ---- the line ---- */
     hear(what, x) {
-      /* One at a time: it will be said again. And straight into the middle of an evening only for somebody who was in it, or who has picked up. */
-      if (what === 'begin' && this.me) { const t = this.now(), m = t - this.begun > 800 && opening(x); if (m && m.e > this.e && (!m.on || this.before || this.s && this.there(1))) { this.begun = t; this.begin(m); } return; }
+      /* One at a time: it will be said again. And straight into the middle of an evening only for somebody who has picked up. Whoever has not, says so, and then it begins with the telephones. */
+      if (what === 'begin' && this.me) {
+        const t = this.now(), m = t - this.begun > 800 && opening(x); if (!m || (this.anew ? m.e === this.e : m.e <= this.e)) return;
+        if (m.on && !this.before) { this.send('shy', m.e); return; } this.begun = t; this.anew = false; this.begin(m); return;
+      }
+      if (what === 'shy') { if (!this.me && !this.met && x === this.e && this.dealt.on) this.open({ on: false }); return; }
       if (what !== 'keys' || !this.s || !Array.isArray(x) || x[0] !== this.e || !this.s.hear(x[1])) return;
       this.met = true; if (!this.me && this.s.theirFlags & WRONG) this.differ();
     }
+    /* The guest's telephone has been answered: by the same one as before, or by somebody else, for whom nobody has picked up yet. Either way they may have begun to count from somewhere else. */
+    meet(same) { this.anew = true; if (!same) this.before = false; }
     post() { this.sent = this.now(); this.send('keys', [this.e, this.s.packet()]); }
     /* Every so often, whether or not anything is being drawn. Nothing that matters is said only once. */
     pulse() { if (!this.s) return; const t = this.now(); if (!this.me && !this.met && t - (this.dealtAt || 0) > 300) { this.dealtAt = t; this.send('begin', this.dealt); } if (t - this.sent > 90) this.post(); }
@@ -99,8 +105,8 @@
     keys() { const k = this.game.keys(this.seat) & 31; return (this.still ? 0 : k) | (this.game.busy ? BUSY : 0); }
     tick(t) {
       const h = this.me ? [t.theirs, t.mine] : [t.mine, t.theirs], c = this.me ? [t.heard, t.said] : [t.said, t.heard];          // the host first, on both devices
-      for (const who of [0, 1]) for (const [, what, x] of c[who]) { if (ONCE.includes(what)) { if (t.n < this.rest) continue; this.rest = t.n + REST; } this.obey(who, what, x); }
-      if (!this.still) this.game.play(h[this.turn] & 31, h[1 - this.turn] & 31, !!((h[0] | h[1]) & BUSY));
+      for (const who of [0, 1]) for (const [, what, x] of c[who]) { if (ONCE.includes(what)) { if (t.n < this.rest && what !== 'bring') continue; this.rest = t.n + REST; } this.obey(who, what, x); }
+      if (!this.still) this.game.play(h[this.turn] & 31, h[1 - this.turn] & 31, !!((h[0] | h[1]) & BUSY)); if (!this.before && !this.anew && this.there(this.me)) this.before = true;
       if (t.n % 32 === 0) this.s.check(t.n, this.sum());
     }
     /* Has this person picked up their telephone? Until then they are taken nowhere, whoever has rung and whatever they want. */
@@ -113,7 +119,7 @@
       else if (what === 'me') { if (Array.isArray(x)) { if (LINGER.includes(x[0])) this.help.linger[who] = x[0]; if (whole(x[1], G.SCENES.length - 1)) this.far = Math.max(this.far, x[1]); if (whole(x[2], G.SCENES.length - 1)) this.kept[who] = x[2]; g.apply(); } }
       else if (what === 'wrote') { const c = this.card; if (c && c.by === (who ^ this.turn) && typeof x === 'string' && x.trim()) { this.card = null; g.wrote(); c.done(x.trim().slice(0, c.max)); } }
       else if (what === 'hints') { if (HINTS.includes(x) && x !== this.help.hints) { this.help.hints = x; g.apply(); g.told(what, theirs, x); } }
-      else if (what === 'swap') { if (whole(x, 1) && x !== this.turn) { this.turn = x; const c = this.card; g.apply(); if (c) { g.wrote(); this.write(c.o); } g.told(what, theirs); } }          // a card is for a part, and so is what is written on it: whoever has that part now gets the card
+      else if (what === 'swap') { if (whole(x, 1) && x !== this.turn) { this.turn = x; const c = this.card; if (g.d.index === 0 && g.d.title) g.d.title.turned(); g.apply(); if (c) { g.wrote(); this.write(c.o); } g.told(what, theirs); } }          // a card is for a part, and so is what is written on it: whoever has that part now gets the card
       else if (what === 'go') { if (whole(x, this.far) && x > 0) { g.obey(what, x); g.told(what, theirs); } }
       else if (what === 'ask') { if (g.d.index > 0) { g.obey(what); g.told(what, theirs); } }
       else if (what === 'again' || what === 'skip') { if (g.d.index > 0 && x === g.d.index) { g.obey(what); g.told(what, theirs); } }          // that scene, and not whichever comes after it

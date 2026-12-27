@@ -38,7 +38,7 @@
     get evening() { return this.two ? this.two.evening : this.saved.evening; }
     set evening(e) { if (e) e = Object.assign(copy(e), { when: Date.now() }); if (this.two) this.two.evening = this.saved.line = e; else this.saved.evening = e; }
     /* What this device has to go on with, and where that is. On two devices either of them may have something, and only they can bring it: see `bring` in net/two.js. */
-    get book() { const { line, evening } = this.saved; return this.two && line || evening; }          // on two devices, the one from the last call. Whatever has been played on this one since then may have been with somebody else, and must not be written over that
+    get book() { const { line, evening } = this.saved; return this.two && line && !line.over ? line : evening; }          // on two devices, the one from the last call, unless that one is over. Whatever has been played on this one since then may have been with somebody else, and must not be written over that
     get place() { const e = this.book; return e ? Math.max(0, G.sceneAt(e.scene)) : 0; }
     get places() { const n = this.place; return this.two ? this.two.places : { edie: n, gus: n }; }
     goOn(who) { const t = this.two; if (!t) this.resume(); else if (t.seat === (who === 'gus' ? 1 : 0)) t.say('bring', copy(this.book)); }
@@ -50,7 +50,7 @@
     retry() { this.unwrite(); this.view.reset(); this.d.retry(); this.apply(); }
     skip() { const d = this.d; this.unwrite(); d.memo.skipped = (d.memo.skipped || 0) + 1; d.curtain = 1; d.curtainTo = 1; d.sheet = null; d.next(); if (d.done) this.over(); else this.arrived(); }
     /* The house is dark. The next pair starts with nothing remembered but the settings. */
-    over() { this.evening = null; this.d = new G.Director({ help: this.d.help }); this.d.game = this; this.save(); this.go(0); }
+    over() { this.evening = null; if (this.two) this.two.kept = [0, 0]; this.d = new G.Director({ help: this.d.help }); this.d.game = this; this.save(); this.go(0); }
     fresh() { this.evening = null; this.d = new G.Director({ help: this.d.help }); this.d.game = this; this.save(); this.go(1); }
     unwrite() { this.ui.unwrite(); if (this.two) this.two.card = null; }
 
@@ -154,7 +154,8 @@
     arrived() {
       const d = this.d, i = d.index; this.apply(); if (!(this.view.d && this.view.d.def && d.def.act === this.lastAct)) { this.lastAct = d.def.act; this.warm(); }
       if (this.two) this.two.far = Math.max(this.two.far, i); this.ui.foot(i === 0 && !this.two && !!G.lobby);
-      if (d.def.last) { this.saved.far = Math.max(this.saved.far || 0, i); this.evening = null; this.save(); }      // it is over: next time, from the top
+      /* It is over: next time, from the top. But two people on the telephone may lose the line while the bill is up, and then they come back to the bill. */
+      if (d.def.last) { this.saved.far = Math.max(this.saved.far || 0, i); this.evening = this.two ? Object.assign(d.snapshot(), { over: true }) : null; this.save(); }
       if (d.def.save === false) return;
       this.saved.far = Math.max(this.saved.far || 0, i); this.evening = d.snapshot(); this.save();
     }

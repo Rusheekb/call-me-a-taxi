@@ -8,12 +8,12 @@
 
   class UI {
     constructor(game) {
-      this.game = game; this.open = false; this.deaf = 0; this.held = new Set();
+      this.game = game; this.open = false; this.deaf = 0; this.moved = -9999; this.held = new Set();
       window.addEventListener('blur', () => { this.held.clear(); this.undo = null; });          // whatever is let go elsewhere, nobody tells us
       this.root = document.getElementById('door'); this.panel = document.getElementById('panel');
       document.getElementById('menu').addEventListener('click', () => this.toggle()); document.getElementById('ring').addEventListener('click', () => { G.audio.start(); if (G.lobby) G.lobby.door(); });
-      /* The second half of a double click is not an answer to whatever has come up under it. */
-      this.panel.addEventListener('click', e => { if ((e.detail > 1 || performance.now() < this.deaf) && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
+      /* The second half of a double click is not an answer to whatever has come up under it. (Whoever wants to hang up is always heard. They are asked again anyway.) */
+      this.panel.addEventListener('click', e => { if ((e.detail > 1 || performance.now() < this.deaf && !e.target.closest('[data-always]')) && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
       /* On the card for writing, the arrows go to the words that lie ready. */
       document.getElementById('write').addEventListener('keydown', e => { const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code]; if (!by || e.target === this.writing && /Left|Right/.test(e.code)) return; e.preventDefault(); this.walk(by, e.currentTarget); });
       this.touch(); this.rest();
@@ -53,7 +53,7 @@
           el('button', { onclick: () => this.order() }, 'The running order'),
           el('button', { onclick: () => this.settings() }, 'Settings and keys'),
           two ? el('button', { disabled: done === 'swap', onclick: () => { this.toggle(false); g.tell('swap', turn); } }, `Change parts. ${two.them} for you, ${NAME[two.seat]} for them.`) : null,
-          G.lobby ? el('button', { onclick: () => (two ? G.lobby.leave() : G.lobby.door()) }, two ? 'Hang up' : G.lobby.line ? 'The telephone' : 'Play on two devices') : null,
+          G.lobby ? el('button', { 'data-always': !!two, onclick: () => (two ? G.lobby.leave() : G.lobby.door()) }, two ? 'Hang up' : G.lobby.line ? 'The telephone' : 'Play on two devices') : null,
           document.fullscreenEnabled ? el('button', { onclick: () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } }, document.fullscreenElement ? 'Leave full screen' : 'Full screen') : null));
     }
     /* Who is here, and who is at the other end, as far as anybody can tell. */
@@ -154,7 +154,11 @@
     told(what, theirs, x) {
       const t = this.game.two, text = what === 'first' ? (theirs ? '' : `${t.them} hasn’t picked up yet.`) : what === 'swap' ? `${theirs ? 'The other one would like to change parts. ' : ''}You are ${NAME[t.seat]} now.` : theirs && { hints: `${t.them} would like hints ${{ 0: 'only if asked', 1: 'when you need them', 2.2: 'early' }[x]}.`, again: `${t.them} would like that scene again.`, skip: `${t.them} has skipped the scene. Nobody will mention it.`, go: `${t.them} has turned to another page of the bill.`, top: `${t.them} would like to begin again.`, ask: `${t.them} has asked the prompter.`, bring: `${t.them} had kept the place. On you go.` }[what]; if (!text) return; this.note(text);
       /* Perhaps the two of them have agreed on it, and this one is at the same page with a finger on the same button. Once is enough. */
-      if (theirs && this.open && this.page === 'The stage door') { const on = document.activeElement.textContent; this.deaf = performance.now() + 600; this.main(what, text); const l = this.list(); (l.find(b => b.textContent === on) || l[0]).focus({ preventScroll: true }); }
+      if (theirs) { clearTimeout(this.later); const wait = this.moved + 2500 - performance.now(), move = () => this.move(what, text); if (wait > 0) this.later = setTimeout(move, wait); else move(); }
+    }
+    /* The page is drawn again under somebody's finger, and does not listen for a moment. But not more often than every few seconds, whatever comes down the line: nobody can press a button that will not stand still, and one of these is "Hang up". */
+    move(what, text) {
+      if (!this.open || this.page !== 'The stage door' || !this.game.two) return; const on = document.activeElement.textContent; this.moved = performance.now(); this.deaf = this.moved + 600; this.main(what, text); const l = this.list(); (l.find(b => b.textContent === on) || l[0]).focus({ preventScroll: true });
     }
     /* The evening begins, on both devices, and the telephone is put away. */
     joined() { if (G.lobby) G.lobby.away(); }

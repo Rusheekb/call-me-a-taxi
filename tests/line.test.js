@@ -69,18 +69,55 @@ const titled = o => { const p = pair(null, o); for (const d of [p.a, p.b]) d.key
 test('what somebody has kept stays with them until they say so, and only they can', () => {
   for (const [who, other] of [['a', 'b'], ['b', 'a']]) for (const line of [true, false]) {
     const saved = own(), e = Object.assign(kept('5.2'), { when: 9 }); e.memo.notes = ['A SECRET', 'ANOTHER']; e.names.edie = 'BUNNY'; if (line) saved.line = e; else saved.evening = e; const told = [], p = titled({ [who]: { saved } }), post = p.post; p.post = function (from, what, x) { told.push(JSON.stringify([what, x])); post.call(this, from, what, x); };
-    const at = G.sceneAt('5.2'), by = who === 'a' ? { edie: at, gus: 0 } : { edie: 0, gus: at }; for (const d of [p.a, p.b]) assert.deepStrictEqual(d.g.d.title.pick, { at: 0, by }); assert.strictEqual(JSON.stringify([p.a.line.dealt, p.b.saved]).includes('SECRET'), who === 'b');
-    p[other].keys = () => (Math.floor(p.now / 200) % 2 ? C | K.R : 0); p.run(4000); for (const d of [p.a, p.b]) assert.deepStrictEqual(d.g.d.title.pick, { at: 0, by }, 'somebody without an evening has chosen'); assert.ok(!told.join().includes('SECRET')); p[other].keys = null; still(p);
+    const at = G.sceneAt('5.2'), by = who === 'a' ? { edie: at, gus: 0 } : { edie: 0, gus: at }; for (const d of [p.a, p.b]) assert.deepStrictEqual(d.g.d.title.pick, { at: { edie: 0, gus: 0 }, by }); assert.strictEqual(JSON.stringify([p.a.line.dealt, p.b.saved]).includes('SECRET'), who === 'b');
+    p[other].keys = () => (Math.floor(p.now / 200) % 2 ? C | K.R : 0); p.run(4000); for (const d of [p.a, p.b]) assert.deepStrictEqual(d.g.d.title.pick, { at: { edie: 0, gus: 0 }, by }, 'somebody without an evening has chosen'); assert.ok(!told.join().includes('SECRET')); p[other].keys = null; still(p);
     p[who].keys = () => (Math.floor(p.now / 200) % 2 ? C : 0); p.run(3000); in_(p, '5.2'); for (const d of [p.a, p.b]) { assert.deepStrictEqual(d.g.d.memo.notes, ['A SECRET', 'ANOTHER']); assert.strictEqual(d.g.d.names.edie, 'BUNNY'); assert.strictEqual(d.saved.line.scene, '5.2'); } assert.deepStrictEqual(p[other].seen, [['bring', true]]); still(p);
   }
 });
 test('somebody with an evening can also begin from the top, and nobody has to choose who has none', () => {
-  const p = titled({ b: { saved: Object.assign(own(), { line: kept('5.2') }) } }); p.b.keys = () => (Math.floor(p.now / 200) % 2 ? K.R : 0); p.run(600); assert.strictEqual(p.a.g.d.title.pick.at, 1); p.b.keys = () => (Math.floor(p.now / 200) % 2 ? C : 0); p.run(2500); in_(p, '1.1'); assert.strictEqual(p.b.saved.line.scene, '1.1'); still(p);
+  const p = titled({ b: { saved: Object.assign(own(), { line: kept('5.2') }) } }); p.b.keys = () => (Math.floor(p.now / 200) % 2 ? K.R : 0); p.run(600); assert.strictEqual(p.a.g.d.title.pick.at.gus, 1); p.b.keys = () => (Math.floor(p.now / 200) % 2 ? C : 0); p.run(2500); in_(p, '1.1'); assert.strictEqual(p.b.saved.line.scene, '1.1'); still(p);
   const q = titled({}); assert.strictEqual(q.a.g.d.title.pick, null); assert.ok(q.a.g.d.title.line); still(q);
 });
 test('if both of them have an evening, whoever presses first has brought theirs', () => {
   const p = titled({ a: { saved: Object.assign(own(), { line: kept('3.1') }) }, b: { saved: Object.assign(own(), { line: kept('5.2') }) } }); assert.deepStrictEqual(p.a.g.d.title.pick.by, { edie: G.sceneAt('3.1'), gus: G.sceneAt('5.2') });
   p.b.keys = () => (Math.floor(p.now / 200) % 2 ? C : 0); p.run(3000); in_(p, '5.2'); still(p);
+});
+const tap = (p, d, k) => { d.keys = () => (Math.floor(p.now / 200) % 2 ? k : 0); }, line = id => Object.assign(own(), { far: 40, line: kept(id) });
+test('each of them has a light of their own, and gets what was lit for them', () => {
+  for (const [who, other] of [['a', 'b'], ['b', 'a']]) {
+    const p = titled({ a: { saved: line('3.1') }, b: { saved: line('5.2') } }), part = d => ['edie', 'gus'][d.line.seat], me = p[who], them = p[other]; let brought = 0; const post = p.post; p.post = function (from, what, x) { if (JSON.stringify(x).includes('"bring"')) brought++; post.call(this, from, what, x); };
+    tap(p, me, R); p.run(700); me.keys = null; for (const d of [p.a, p.b]) assert.deepStrictEqual([d.g.d.title.pick.at[part(me)], d.g.d.title.pick.at[part(them)]], [1, 0]);
+    tap(p, them, L); p.run(900); tap(p, me, C); p.run(2500); in_(p, '1.1'); assert.strictEqual(brought, 0, 'somebody else has said for them that they go on'); still(p);
+  }
+});
+test('they change parts before anything has begun: whatever each of them has done goes with them', () => {
+  for (const [who, other] of [['a', 'b'], ['b', 'a']]) {
+    /* only one of them has picked up. The other one has not, whatever they are called now */
+    const mine = line('4.2'), p = pair(null, { [who]: { saved: mine, keys: NONE }, [other]: { keys: NONE } }); tap(p, p[other], C); p.run(900); p[other].keys = NONE; p.run(400); press(p[other], 'swap'); p.run(900); for (const d of [p.a, p.b]) assert.deepStrictEqual([d.g.d.title.up[['edie', 'gus'][p[who].line.seat]], d.g.d.title.up[['edie', 'gus'][p[other].line.seat]]], [0, 1]);
+    p[other].g.tell('top'); p.run(900); in_(p, '0'); assert.strictEqual(mine.line.scene, '4.2', 'and what was kept is gone'); assert.deepStrictEqual(p[other].seen.map(s => s[0]), ['swap', 'first']); tap(p, p[who], C); p.run(900); p[who].keys = NONE; p.run(4500); assert.ok(p.a.g.d.title.pick && p.b.g.d.title.pick); still(p);
+    /* and while one of them is choosing */
+    const at = G.sceneAt('4.2'), part = () => ['edie', 'gus'][p[who].line.seat], asked = () => { for (const d of [p.a, p.b]) { assert.strictEqual(d.g.d.title.pick.by[part()], at); assert.strictEqual(Object.values(d.g.d.title.pick.by).reduce((x, y) => x + y), at); } }; asked(); tap(p, p[who], R); p.run(500); p[who].keys = NONE; press(p[who], 'swap'); p.run(900); asked(); assert.strictEqual(p.a.g.d.title.pick.at[part()], 1); tap(p, p[who], L); p.run(500); p[who].keys = NONE; p.run(300); tap(p, p[other], C); p.run(1500); in_(p, '0'); p[other].keys = NONE; tap(p, p[who], C); p.run(3000); in_(p, '4.2'); still(p);
+  }
+});
+test('if nothing comes of GO ON, they are asked again', () => {
+  const p = titled({ a: { saved: line('3.1') } }), goOn = p.a.g.goOn; let n = 0; p.a.g.goOn = function (who) { if (n++) goOn.call(this, who); }; tap(p, p.a, C); p.run(500); p.a.keys = null; assert.strictEqual(n, 1); p.run(1500); in_(p, '0'); assert.ok(p.a.g.d.title.pick && p.b.g.d.title.pick); tap(p, p.a, C); p.run(2500); in_(p, '3.1'); still(p);
+  /* and an order just before it does not swallow it */
+  const q = titled({ a: { saved: line('3.1') } }); let said = false; const go = q.a.g.goOn; q.a.g.goOn = function (who) { this.tell('ask'); said = true; go.call(this, who); }; tap(q, q.a, C); q.run(1200); assert.ok(said); in_(q, '3.1'); still(q);
+});
+test('when the last window is dark there is nothing to go on with, whatever they had kept when they began', () => {
+  for (const mine of [Object.assign(line('8.3'), { evening: kept('2.1') }), own()]) {
+    const p = pair('8.3', { a: { saved: mine }, b: { saved: line('8.3') } }); for (let i = 0; i < 9 && !(p.a.over && p.b.over); i++) { if (scene(p.a) !== '0') press(p.a, 'skip'); p.run(900); } assert.deepStrictEqual([p.a.over, p.b.over], [1, 1]); in_(p, '0'); assert.deepStrictEqual([p.a.saved.line, p.b.saved.line], [null, null]);
+    tap(p, p.a, C); tap(p, p.b, C); assert.ok(p.run(30000, q => scene(q.a) === '1.1' && scene(q.b) === '1.1'), 'the title stands still'); assert.strictEqual(p.a.g.d.names.edie, ''); if (mine.evening) assert.strictEqual(mine.evening.scene, '2.1'); still(p);
+  }
+});
+test('whoever loses the line while the bill is up comes back to the bill, and nobody goes on from there the next time', () => {
+  for (const last of ['8.4', '8.5']) {
+    const p = pair('8.3'); press(p.a, 'skip'); p.run(900); if (last === '8.5') { press(p.a, 'skip'); p.run(900); } in_(p, last); assert.strictEqual(p.a.g.d.names.gus, 'LOVE');
+    p.a.line.open({ on: p.a.g.d.index > 0 }); p.run(1500); in_(p, last); assert.strictEqual(p.b.g.d.names.gus, 'LOVE'); assert.strictEqual(p.b.g.d.world.stats.falls.gus, 4); still(p);          // they have only found each other again
+    const { Device } = require('./pair'); p.b = new Device({ name: 'guest', saved: p.b.saved }); p.ring(p.b, false, true); p.a.line.open({ on: true }); p.run(1500); in_(p, last); still(p);
+    p.a = new Device({ name: 'host', saved: JSON.parse(JSON.stringify(p.a.saved)) }); p.ring(p.a, true, true); p.a.line.open({ on: true, evening: p.a.saved.line, far: 40, after: p.b.line.e }); p.run(1500); in_(p, last); assert.strictEqual(p.a.g.d.names.gus, 'LOVE'); still(p);
+    const q = titled({ a: { saved: JSON.parse(JSON.stringify(p.a.saved)) }, b: { saved: JSON.parse(JSON.stringify(p.b.saved)) } }); assert.strictEqual(q.a.g.d.title.pick, null, 'they are to go on from the end'); assert.ok(q.a.g.d.title.line);
+  }
 });
 test('whatever has been played on one device since the last call, the evening from that call is the one that goes on, and is not written over', () => {
   const at = (line, evening) => { const p = titled({ a: { saved: Object.assign(own(), { line: line && Object.assign(kept(line[0]), { when: line[1] }), evening: evening && Object.assign(kept(evening[0]), { when: evening[1] }) }) } }); return p.a.g.d.title.pick && G.SCENES[p.a.g.d.title.pick.by.edie].id; };
@@ -95,6 +132,23 @@ test('nobody is taken anywhere before they have picked up their telephone', () =
     for (const [what, x] of [['top'], ['go', 5], ['bring', kept('5.2')], ['skip', 0], ['again', 0], ['ask']]) { p[other].g.tell(what, x); p.run(700); } in_(p, '0'); assert.strictEqual(mine.line.scene, '4.2', 'and what was kept is gone'); assert.deepStrictEqual(p[other].seen.map(s => s[0]), ['first', 'first', 'first']);
     p[who].keys = () => (p.now % 400 < 100 ? C : 0); p.run(900); p[who].keys = NONE; p[other].seen.length = 0; p[other].g.tell('go', G.sceneAt('2.1')); p.run(1500); in_(p, '2.1'); assert.deepStrictEqual(p[other].seen, [['go', false]]); still(p);
   }
+});
+test('whoever has not picked up is not taken into the middle of a play, and nobody waits for them for ever', () => {
+  const p = pair(null, { a: { saved: line('4.2') }, b: { keys: NONE } }); tap(p, p.a, C); p.run(900); assert.strictEqual(p.b.line.before, false); assert.strictEqual(p.a.line.before, true); p.a.line.open({ on: true, evening: kept('4.2') }); p.run(2500); in_(p, '0'); assert.strictEqual(p.b.g.d.names.gus, ''); assert.strictEqual(p.a.saved.line.scene, '4.2'); still(p);
+  tap(p, p.b, C); p.run(900); assert.strictEqual(p.b.line.before, true); p.a.line.open({ on: true, evening: kept('4.2') }); p.run(2500); in_(p, '4.2'); still(p);
+  const e = p.a.line.e; for (const x of [e, e - 1, e + 1, null, 'x']) p.a.line.hear('shy', x); p.b.line.hear('shy', e); p.run(500); assert.strictEqual(p.a.line.e, e, 'nobody can send them back to the telephones like that'); in_(p, '4.2');
+});
+test('they have picked up for the one who was there, and not for whoever answers in her place', () => {
+  for (const at of [null, '4.2']) {
+    const p = pair(at, { b: { saved: line('4.2') } }); if (!at) { tap(p, p.a, C); tap(p, p.b, C); p.run(900); p.a.keys = p.b.keys = NONE; } const was = scene(p.b), e = p.b.line.e; assert.strictEqual(p.b.line.before, true); p.b.line.meet(false); p.run(200);          // what is still on its way is played
+    const said = []; p.b.line.send = (what, x) => said.push([what, x]); p.a.line.send = () => {}; const more = Object.assign({}, p.a.line.dealt, { e: e + 5, on: true, evening: kept('1.2') }); p.b.line.hear('begin', more); p.run(300); assert.deepStrictEqual(said.filter(s => s[0] !== 'keys'), [['shy', e + 5]]); assert.strictEqual(scene(p.b), was); assert.strictEqual(p.b.saved.line.scene, '4.2');
+    p.b.line.hear('begin', Object.assign({}, more, { e: e + 6, on: false, evening: null })); assert.strictEqual(scene(p.b), '0'); p.run(1000); p.b.line.hear('begin', Object.assign({}, more, { e: e + 7 })); assert.strictEqual(scene(p.b), '0'); assert.strictEqual(p.b.saved.line.scene, '4.2');
+    /* and if it is her, after all, nobody has to pick up again */
+    p.b.line.before = true; p.b.line.meet(true); p.b.line.hear('begin', Object.assign({}, more, { e: 7, evening: kept('4.2') })); assert.strictEqual(scene(p.b), '4.2');
+  }
+});
+test('somebody else has said how it begins, and has gone. Whoever comes after them is listened to', () => {
+  const p = pair(null, { b: { keys: NONE } }); p.run(1000); p.b.line.hear('begin', { e: 1e11, turn: 1 }); assert.strictEqual(p.b.line.e, 1e11); p.a.line.open({ after: 1e11 }); p.run(2000); assert.strictEqual(p.b.line.e, 1e11); p.b.line.meet(false); p.run(2000); assert.strictEqual(p.b.line.e, p.a.line.e); in_(p, '0'); still(p); p.run(1000); const e = p.b.line.e; p.b.line.hear('begin', Object.assign({}, p.a.line.dealt, { e: e - 1 })); assert.strictEqual(p.b.line.e, e, 'something old was listened to');
 });
 test('three hundred beginnings are one', () => {
   const p = pair('1.2'); p.run(1000); let n = 0; const f = p.b.g.begun; p.b.g.begun = function (on) { n++; f.call(this, on); }; const e = p.a.line.e; for (let i = 1; i <= 300; i++) p.b.line.hear('begin', Object.assign({}, p.a.line.dealt, { e: e + i })); assert.strictEqual(n, 1); p.a.line.open({ on: true, after: e + 300 }); p.run(3000); assert.strictEqual(p.b.line.e, p.a.line.e); in_(p, '1.2'); still(p);
