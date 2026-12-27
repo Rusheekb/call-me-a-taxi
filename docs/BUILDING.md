@@ -137,6 +137,7 @@ A.kettle = (r, o) => put(r.c, keep('act2/kettle', () => bake(-20, -36, 40, 38, k
 - Text people must read is at least 15 units high. `G.props.layout` breaks it into lines of about the same length. No flashing faster than three times a second.
 - Never change the game from a drawing. Ease with `r.dt`, not with a counter: a drawing may happen twice in a tick or not at all.
 - Pictures that nothing has used since the act before last are thrown away, so a drawing may be made again. It must come out the same.
+- And sometimes the browser loses all of them at once: a phone that needs the memory, a graphics driver that starts again. Then they are made again too (`look` in `src/art/ink.js`). So ask `keep` for a picture in every frame, and never put one away in a variable of your own: that one would stay blank.
 - A machine that cannot draw forty pictures a second is given fewer dots, by itself (`keepUp` in `src/main.js`). So count on units, never on pixels of the canvas.
 
 ### Sound
@@ -161,7 +162,9 @@ Two people can play with a device each. Each device works the whole evening out 
 - It is all in `src/net`: `stream.js` (the keys, and how late they count), `two.js` (one evening on two devices), `exchange.js` (the message boards), `line.js` (numbers, sealed notes and the direct way) and `lobby.js` (the panel, reloads, hanging up). The first two know nothing of networks, and `tests/line.test.js` gives them every kind of bad line there is. `tests/telephone.test.js` does the same for the other two, with people who listen in, play old notes back, or will not get off the line.
 - `node tools/telephone.js` has two real windows ring each other up and play the whole evening. `--round` keeps them from reaching each other directly; `chromium firefox` gives each of them another browser.
 
-**An exchange of your own.** Any MQTT 3.1.1 broker that takes web sockets will do. Put its address, and nothing else, into `G.EXCHANGES` at the top of `src/net/exchange.js`: both players need the same list. For trying things out there is one in here:
+**The public boards.** They are in `G.EXCHANGES`, at the top of `src/net/exchange.js`, and `G.PACE` below it says which of them is strict about how much anybody may say. `node tools/boards.js each` finds out whether they are still there, how quick they are and what they let fall: first by hand, then with two real browsers that ring each other up. (`knock` does it only by hand; `BOARDS` in the environment tries others.) It has to be able to get out to them, which not every network allows.
+
+**An exchange of your own.** Any MQTT 3.1.1 broker that takes web sockets will do. Put its address, and nothing else, into `G.EXCHANGES`: both players need the same list. If it wants a name and a password they go before the address, as in `wss://name:password@board.example/mqtt`, and everybody who opens the page can read them there. For trying things out there is one in here:
 
 ```bash
 node tools/exchange.js 9001

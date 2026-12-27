@@ -152,6 +152,11 @@ test('on the telephone', live, async t => {
     await over([x, y, z]);
   });
 
+  say('a board that wants a name and a password gets them, and nobody gets in there without', async () => {
+    const x = await exchange(0, { slow: 5, key: 'edie:p@ss:word' }), at = who => x.url.replace('//', '//' + who), [h, g] = await both([at('edie:p%40ss:word@')]); g.line.send('keys', 1); await until('it was heard', () => h.heard.length); assert.strictEqual(h.line.ex.boards[0].url, x.url, 'no browser takes an address with a name in it');
+    const l = await Promise.all(['', 'edie@', 'edie:else@'].map(who => ring([at(who)], { number: number(), host: true }))); await wait(500); for (const p of l) assert.ok(!p.line.ex.up.length, 'somebody got in'); await over(x, h, g, ...l);
+  });
+
   say('what was said by an old page of theirs is worth nothing, even with the ring that went before it', async () => {
     const notes = [], x = await exchange(0, { slow: 5, see: (topic, data) => notes.push([topic, Buffer.from(data)]) }), [h, g, n] = await both([x.url]); await until('the password', () => g.line.pass); for (let i = 0; i < 8; i++) { g.line.send('keys', ['old', i]); await wait(70); } const old = notes.slice(), pass = g.line.pass; g.line.shut();
     const g2 = await ring([x.url], { number: n, pass }); await until('the new page has the line', () => h.starts.length === 2 && g2.line.state === 'up'); h.heard.length = 0;

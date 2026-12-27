@@ -16,7 +16,7 @@
   const word = s => { const b = ascii(s); return join([b.length >> 8, b.length & 255], b); };
   const pack = (head, ...body) => { const b = join(...body), size = []; let n = b.length; do { size.push(n & 127 | (n > 127 ? 128 : 0)); n >>= 7; } while (n); return join([head], size, b); };
   const M = {
-    hello: id => pack(0x10, word('MQTT'), [4, 2, 0, 60], word(id)), listen: topic => pack(0x82, [0, 1], word(topic), [0]), leave: (topic, data) => pack(0x30, word(topic), data), ping: () => pack(0xC0), bye: () => pack(0xE0),
+    hello: (id, who = []) => pack(0x10, word('MQTT'), [4, 2 | (who.length > 0 && 128) | (who.length > 1 && 64), 0, 60], word(id), ...who.map(word)), listen: topic => pack(0x82, [0, 1], word(topic), [0]), leave: (topic, data) => pack(0x30, word(topic), data), ping: () => pack(0xC0), bye: () => pack(0xE0),
     /* The first whole packet in here: { type, flags, body, rest }. Nothing, if it has not all come yet; false, if it is no good.
        One that is longer than anything we want to read is so many bytes to let go by. Anybody can leave such a thing at an address, and the board would give it to us again every time we come. */
     first(b) {
@@ -27,14 +27,15 @@
 
   /* One board. It is tried again for as long as anybody wants it, a little more slowly each time; also if it lets us in, and throws us out again at once. */
   class Board {
-    constructor(url, o) { this.url = url; this.pace = G.PACE[url.split('/')[2]] || 64; this.sent = -Infinity; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
+    /* If it wants a name and a password, they are in front of the address, wss://name:password@..., where no browser would take them. */
+    constructor(url, o) { const m = /^(\w+:\/\/)([^:@/]*)(?::([^@/]*))?@(.*)/.exec(url); this.url = m ? m[1] + m[4] : url; this.who = m ? [m[2], m[3]].filter(x => x !== undefined).map(decodeURIComponent) : []; this.pace = G.PACE[this.url.split('/')[2]] || 64; this.sent = -Infinity; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
     open() {
       const was = this.ws; this.ws = null; if (was) try { was.close(); } catch (e) { /* it never opened */ }
       clearTimeout(this.timer); this.up = false; this.rest = new Uint8Array(0); this.skip = 0; this.seen = now(); this.pinged = -Infinity; let ws;
       try { ws = this.ws = new WebSocket(this.url, 'mqtt'); } catch (e) { this.lost(); return; }
       ws.binaryType = 'arraybuffer'; const ours = f => e => { if (this.ws === ws) f(e); };
       this.timer = setTimeout(ours(() => this.lost()), 9000);
-      ws.onopen = ours(() => ws.send(M.hello('m' + G.token(10)))); ws.onclose = ours(() => this.lost()); ws.onerror = () => {}; ws.onmessage = ours(e => { if (e.data instanceof ArrayBuffer) this.feed(new Uint8Array(e.data)); });
+      ws.onopen = ours(() => ws.send(M.hello('m' + G.token(10), this.who))); ws.onclose = ours(() => this.lost()); ws.onerror = () => {}; ws.onmessage = ours(e => { if (e.data instanceof ArrayBuffer) this.feed(new Uint8Array(e.data)); });
     }
     feed(b) {
       this.seen = now(); if (this.skip) { const n = Math.min(this.skip, b.length); this.skip -= n; b = b.subarray(n); } b = this.rest.length ? join(this.rest, b) : b;

@@ -5,7 +5,7 @@
 'use strict';
 const http = require('http'), crypto = require('crypto');
 
-/* o: slow(ms late), lose(0 to 1), deaf(true: takes calls and never answers), full(true: turns everybody away), rude(true: lets everybody in, and throws them out again at once), most(passes on only so many notes a second from each line, and lets the rest fall without a word) */
+/* o: slow(ms late), lose(0 to 1), deaf(true: takes calls and never answers), full(true: turns everybody away), key('name:password': turns everybody else away), rude(true: lets everybody in, and throws them out again at once), most(passes on only so many notes a second from each line, and lets the rest fall without a word) */
 module.exports = function exchange(port, o) {
   o = o || {}; const lines = new Set(), kept = new Map(), told = { calls: 0, notes: 0, bytes: 0, fell: 0 };          // kept: what somebody has left there for whoever comes later
   const server = http.createServer((q, s) => { s.writeHead(404); s.end(); });
@@ -17,7 +17,7 @@ module.exports = function exchange(port, o) {
     line.send = send; const end = () => { lines.delete(line); socket.destroy(); }; socket.on('error', end); socket.on('close', end); socket.on('end', end); socket.setNoDelay(true);
     const packet = (type, flags, body) => {
       if (o.deaf || line.dead) return;
-      if (type === 1) { send(Buffer.from([0x20, 2, 0, o.full ? 3 : 0])); if (o.full) end(); }
+      if (type === 1) { const l = []; for (let i = 10, n; i + 2 <= body.length; i += 2 + n) { n = body.readUInt16BE(i); l.push(body.toString('latin1', i + 2, i + 2 + n)); } const no = o.full ? 3 : o.key && l.slice(1).join(':') !== o.key ? 5 : 0; send(Buffer.from([0x20, 2, 0, no])); if (no) end(); }
       else if (type === 8) { const n = body.readUInt16BE(2); const topic = body.toString('latin1', 4, 4 + n); line.topics.add(topic); send(Buffer.from([0x90, 3, body[0], body[1], 0])); if (o.rude) { end(); return; } if (kept.has(topic)) send(kept.get(topic)); }
       else if (type === 12) send(Buffer.from([0xD0, 0])); else if (type === 14) end();
       else if (type === 3) {

@@ -165,7 +165,7 @@
     send(what, x) { if (this.direct.open) this.direct.put(['two', [[what, x]]]); if (this.direct.good && now() - this.deaf > 1500 || !this.peer) return; this.slot.set(what, x); this.flush(); }
     flush() {
       const t = now(), p = this.peer, still = p ? t - p.heard : 0; if (!this.slot.size || this.later || still > 5000 && t - this.sent < this.slow) return;
-      const best = this.ex.best.slice(0, 2), to = best.length && still < 1500 && t - this.lame > 3000 ? best : this.ex.up, left = b => b.pace - (t - b.sent), first = Math.min(...to.map(left));
+      const best = this.ex.best.slice(0, 2), to = best.length && still < 1500 && t - this.lame > 3000 ? best : this.ex.up, left = b => (b.pace || 64) - (t - (b.sent || -Infinity)), first = Math.min(...to.map(left));
       if (first > 1 && first < Infinity && !G.unseen()) { this.later = setTimeout(() => { this.later = 0; this.flush(); }, first); return; }
       const l = [...this.slot], due = to.filter(b => left(b) < 5 || G.unseen()); this.slot.clear(); this.sent = t; for (const b of due) b.sent = t; if (p) this.sealed(p, due, 'two', l, (this.direct.good ? 0 : 1) | (still > 700 ? 2 : 0));
     }
