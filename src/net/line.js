@@ -164,8 +164,10 @@
        If they say so, although we hear them directly, then they do not hear us that way (1). And if they do not hear us at all (2), then not by the boards that we think best. */
     send(what, x) { if (this.direct.open) this.direct.put(['two', [[what, x]]]); if (this.direct.good && now() - this.deaf > 1500 || !this.peer) return; this.slot.set(what, x); this.flush(); }
     flush() {
-      const t = now(), gone = this.peer && t - this.peer.heard > 5000, left = (gone ? this.slow : 64) - (t - this.sent); if (!this.slot.size || this.later || gone && left > 0) return; if (left > 1 && !G.unseen()) { this.later = setTimeout(() => { this.later = 0; this.flush(); }, left); return; }
-      const l = [...this.slot], p = this.peer, good = this.ex.best.slice(0, 2); this.slot.clear(); this.sent = t; if (p) this.sealed(p, good.length && t - p.heard < 1500 && t - this.lame > 3000 ? good : null, 'two', l, (this.direct.good ? 0 : 1) | (t - p.heard > 700 ? 2 : 0));
+      const t = now(), p = this.peer, still = p ? t - p.heard : 0; if (!this.slot.size || this.later || still > 5000 && t - this.sent < this.slow) return;
+      const best = this.ex.best.slice(0, 2), to = best.length && still < 1500 && t - this.lame > 3000 ? best : this.ex.up, left = b => b.pace - (t - b.sent), first = Math.min(...to.map(left));
+      if (first > 1 && first < Infinity && !G.unseen()) { this.later = setTimeout(() => { this.later = 0; this.flush(); }, first); return; }
+      const l = [...this.slot], due = to.filter(b => left(b) < 5 || G.unseen()); this.slot.clear(); this.sent = t; for (const b of due) b.sent = t; if (p) this.sealed(p, due, 'two', l, (this.direct.good ? 0 : 1) | (still > 700 ? 2 : 0));
     }
     /* How often to say something to somebody who does not answer. The boards belong to other people, and one of the two may have gone to bed. */
     get slow() { const long = Date.now() - this.hope; return long < 120000 ? 1000 : long < 1200000 ? 4000 : 15000; }

@@ -6,6 +6,8 @@
   'use strict';
   /* Anybody with a board of their own can put it here. All of them must be the same for both players. */
   G.EXCHANGES = G.EXCHANGES || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  /* How long to wait before the same board gets another note, in ms: 64, but this one passes on no more than ten a second from each of us, and is silent about the rest. A few of the ten are for other things. */
+  G.PACE = Object.assign({ 'broker.emqx.io:8084': 130 }, G.PACE);
   G.unseen = () => !!globalThis.document && document.hidden;          // then a timer may take a minute
   const LONG = 65536, now = () => performance.now(), ascii = s => Uint8Array.from(s, c => c.charCodeAt(0) & 127);
 
@@ -25,7 +27,7 @@
 
   /* One board. It is tried again for as long as anybody wants it, a little more slowly each time; also if it lets us in, and throws us out again at once. */
   class Board {
-    constructor(url, o) { this.url = url; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
+    constructor(url, o) { this.url = url; this.pace = G.PACE[url.split('/')[2]] || 64; this.sent = -Infinity; this.o = o; this.up = false; this.tries = 0; this.rtt = null; this.over = false; this.ws = null; this.open(); }
     open() {
       const was = this.ws; this.ws = null; if (was) try { was.close(); } catch (e) { /* it never opened */ }
       clearTimeout(this.timer); this.up = false; this.rest = new Uint8Array(0); this.skip = 0; this.seen = now(); this.pinged = -Infinity; let ws;

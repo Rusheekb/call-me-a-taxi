@@ -128,7 +128,7 @@ test('on the telephone', live, async t => {
   });
 
   say('a page that somebody has forgotten does not ring for ever', async () => {
-    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('up at both ends', () => g.line.state === 'up'); h.line.shut(); g.line.peer.heard -= 9000; let rung = 0; const ring = g.line.ring.bind(g.line); g.line.ring = () => { rung++; return ring(); };
+    const x = await exchange(0, { slow: 5 }), [h, g, n] = await both([x.url]); await until('up at both ends', () => g.line.state === 'up'); h.line.shut(); await wait(100); g.line.peer.heard -= 9000; let rung = 0; const ring = g.line.ring.bind(g.line); g.line.ring = () => { rung++; return ring(); };
     await wait(2300); assert.ok(rung > 1, 'it does not ring at all'); g.line.hope -= 3600e3; g.line.rang = performance.now(); rung = 0; await wait(2300); assert.strictEqual(rung, 0); g.line.hope -= 2 * 3600e3; await until('it puts itself down', () => g.line.over, 2000); assert.strictEqual(g.news[g.news.length - 1], 'late'); await over(x, g);
   });
 
@@ -140,6 +140,16 @@ test('on the telephone', live, async t => {
   say('if the boards that one of them thinks best do not reach the other one, the rest are used before anybody has noticed', async () => {
     const x = await exchange(0, { slow: 5 }), y = await exchange(0, { slow: 10 }), z = await exchange(0, { slow: 60 }), [h, g] = await both([x.url, y.url, z.url]); await until('all the boards', () => h.line.ex.best.length === 3 && g.line.ex.best.length === 3); let last = Date.now(), gap = 0, n = 0; g.line.o.hear = () => { gap = Math.max(gap, Date.now() - last); last = Date.now(); n++; };
     const say = setInterval(() => { h.line.send('keys', 1); g.line.send('keys', 1); }, 50); await wait(800); assert.ok(gap < 400, 'before anything had happened: ' + gap); gap = 0; const guest = l => [...l.topics].some(t => t.endsWith('/a')); x.hang(guest); y.hang(guest); await wait(5000); clearInterval(say); gap = Math.max(gap, Date.now() - last); assert.ok(gap < 2400 && n > 20, `the guest heard nothing for ${gap} ms`); await over([x, y, z], h, g);
+  });
+
+  /* One of the public boards passes on ten notes a second from each of us, all in one go, and is silent about the rest: then nothing comes through until the next second. */
+  say('a board that is strict about how much anybody may say hears less from us, and loses hardly any of it; the one beside it hears as much as ever', async () => {
+    const x = await exchange(0, { slow: 40, most: 10 }), y = await exchange(0, { slow: 60 }), z = await exchange(0, { slow: 40, most: 10 }); G.PACE = Object.assign({}, G.PACE); for (const e of [x, z]) G.PACE[e.url.split('/')[2]] = 130;
+    await Promise.all([[x], [z, y]].map(async l => {
+      const [h, g] = await both(l.map(e => e.url)); await until('the boards have been measured', () => [h, g].every(p => p.line.ex.best.length === l.length)); await wait(1100); let long = 0; for (const p of [h, g]) { let last = Date.now(); p.line.o.hear = () => { if (Date.now() - last > 300) long++; last = Date.now(); }; }
+      const b = l[0].told, fell = b.fell, n = y.told.notes, say = setInterval(() => { h.line.send('keys', 1); g.line.send('keys', 1); }, 16); await wait(4000); clearInterval(say); assert.ok(b.fell - fell < 10, `${b.fell - fell} notes fell`); assert.ok(long < 4, `silent for a third of a second, ${long} times`); if (l.length > 1) assert.ok(y.told.notes - n > 90, `the other board has had only ${y.told.notes - n} notes`); h.line.close(); g.line.close();
+    }));
+    await over([x, y, z]);
   });
 
   say('what was said by an old page of theirs is worth nothing, even with the ring that went before it', async () => {

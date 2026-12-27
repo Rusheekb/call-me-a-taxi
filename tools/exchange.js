@@ -5,9 +5,9 @@
 'use strict';
 const http = require('http'), crypto = require('crypto');
 
-/* o: slow(ms late), lose(0 to 1), deaf(true: takes calls and never answers), full(true: turns everybody away), rude(true: lets everybody in, and throws them out again at once) */
+/* o: slow(ms late), lose(0 to 1), deaf(true: takes calls and never answers), full(true: turns everybody away), rude(true: lets everybody in, and throws them out again at once), most(passes on only so many notes a second from each line, and lets the rest fall without a word) */
 module.exports = function exchange(port, o) {
-  o = o || {}; const lines = new Set(), kept = new Map(), told = { calls: 0, notes: 0, bytes: 0 };          // kept: what somebody has left there for whoever comes later
+  o = o || {}; const lines = new Set(), kept = new Map(), told = { calls: 0, notes: 0, bytes: 0, fell: 0 };          // kept: what somebody has left there for whoever comes later
   const server = http.createServer((q, s) => { s.writeHead(404); s.end(); });
   server.on('upgrade', (q, socket) => {
     const key = q.headers['sec-websocket-key']; if (!key) { socket.destroy(); return; } told.calls++;
@@ -22,6 +22,7 @@ module.exports = function exchange(port, o) {
       else if (type === 12) send(Buffer.from([0xD0, 0])); else if (type === 14) end();
       else if (type === 3) {
         const n = body.readUInt16BE(0), topic = body.toString('latin1', 2, 2 + n); told.notes++; told.bytes += body.length; if (o.see) o.see(topic, body.subarray(2 + n)); if (o.lose && Math.random() < o.lose) return;
+        if (o.most) { const t = Date.now(); if (!(t - line.since < 1000)) { line.since = t; line.n = 0; } if (++line.n > o.most) { told.fell++; return; } }
         const size = []; let k = body.length; do { size.push(k & 127 | (k > 127 ? 128 : 0)); k >>= 7; } while (k); const out = Buffer.concat([Buffer.from([0x30]), Buffer.from(size), body]); if (flags & 1) kept.set(topic, out);
         setTimeout(() => { for (const l of lines) if (l.topics.has(topic)) l.send(out); }, (typeof o.slow === 'function' ? o.slow() : o.slow) || 0);
       }
