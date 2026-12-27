@@ -1,0 +1,48 @@
+# Do the message boards let us in, and do two devices find each other there? GitHub's machines can get out to them.
+# It goes once, when this file is put on this branch. It reads the repository, and changes nothing.
+name: boards
+on:
+  push:
+    branches: ['claude/nice-bohr-oqyml2']
+    paths: ['.github/workflows/boards.yml']
+permissions:
+  contents: read
+jobs:
+  ring:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.machine || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: emqx, what: each, boards: 'wss://broker.emqx.io:8084/mqtt' }
+          - { name: hivemq, what: each, boards: 'wss://broker.hivemq.com:8884/mqtt' }
+          - { name: eclipse, what: each, boards: 'wss://mqtt.eclipseprojects.io:443/mqtt' }
+          - { name: mosquitto, what: each, boards: 'wss://test.mosquitto.org:8081/mqtt' }
+          - { name: all four, what: all }
+          - { name: two machines - one, what: host }
+          - { name: two machines - the other, what: guest }
+          - { name: Safari, what: safari, machine: macos-latest }
+          - { name: Safari all evening, what: evening, machine: macos-latest }
+          - { name: iPhone, what: safari, machine: macos-latest, phone: true, title: Safari in an iPhone simulator and Chrome on a Mac }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+      - if: matrix.machine
+        run: sudo safaridriver --enable || true
+      - if: matrix.phone
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          echo "CAPS={\"browserName\":\"safari\",\"platformName\":\"iOS\",\"safari:useSimulator\":true,\"safari:deviceUDID\":\"$id\"}" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+      - run: node tools/boards.js "${{ matrix.what }}" "${{ github.run_id }}-${{ github.run_attempt }}"
+        env:
+          BOARDS: ${{ matrix.boards }}
+          TITLE: ${{ matrix.title }}
+          PLAY: 60
