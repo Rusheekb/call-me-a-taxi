@@ -1,5 +1,5 @@
 # Do the message boards let us in, and do two devices find each other there? GitHub's machines can get out to them.
-# It goes once, when this file is put on this branch. It reads the repository, and changes nothing.
+# It goes once, when this file is put on this branch. It reads the repository, and changes nothing. The page is the one on this branch, and not the public one.
 name: boards
 on:
   push:
@@ -11,38 +11,142 @@ jobs:
   ring:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.machine || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
+          - { name: by hand, what: knock, boards: 'wss://broker.emqx.io:8084/mqtt,wss://broker.hivemq.com:8884/mqtt,wss://mqtt.eclipseprojects.io:443/mqtt,wss://test.mosquitto.org:8081/mqtt,wss://public:public@public.cloud.shiftr.io/mqtt,wss://iot.coreflux.cloud/mqtt,wss://iot.coreflux.cloud/,wss://demo@demo.tbmq.io/mqtt' }
           - { name: emqx, what: each, boards: 'wss://broker.emqx.io:8084/mqtt' }
           - { name: hivemq, what: each, boards: 'wss://broker.hivemq.com:8884/mqtt' }
-          - { name: eclipse, what: each, boards: 'wss://mqtt.eclipseprojects.io:443/mqtt' }
           - { name: mosquitto, what: each, boards: 'wss://test.mosquitto.org:8081/mqtt' }
-          - { name: all four, what: all }
+          - { name: shiftr, what: each, boards: 'wss://public:public@public.cloud.shiftr.io/mqtt' }
+          - { name: coreflux, what: each, boards: 'wss://iot.coreflux.cloud/mqtt,wss://iot.coreflux.cloud/' }
+          - { name: tbmq, what: each, boards: 'wss://demo@demo.tbmq.io/mqtt' }
+          - { name: all of them, what: all }
           - { name: two machines - one, what: host }
           - { name: two machines - the other, what: guest }
-          - { name: Safari, what: safari, machine: macos-latest }
-          - { name: Safari all evening, what: evening, machine: macos-latest }
-          - { name: iPhone, what: safari, machine: macos-latest, phone: true, title: Safari in an iPhone simulator and Chrome on a Mac }
-    steps:
+          - { name: Chrome waits for the Mac, what: host, key: '-mac', wait: 1500, note: 'Chrome on Linux, with Safari on a Mac' }
+          - { name: Safari rings Linux, what: guest, key: '-mac', browser: safari, machine: macos-15-intel, whole: 300, note: 'Safari on a Mac, with Chrome on Linux' }
+          - { name: Safari alone on an older Mac, what: alone, machine: macos-15-intel, whole: 300 }
+    env: &env
+      PAGE: here
+      BOARDS: ${{ matrix.boards }}
+      TITLE: ${{ matrix.title }}
+      NOTE: ${{ matrix.note }}
+      WAIT: ${{ matrix.wait }}
+      WHOLE: ${{ matrix.whole }}
+      SLOW: ${{ (matrix.machine || matrix.wait) && 3 || 1 }}
+      PLAY: 60
+    steps: &steps
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+      # On a Mac: how to put out the program that draws for Safari (or, with STOP, how to make it hang), and who was there before and after.
       - if: matrix.machine
-        run: sudo safaridriver --enable || true
+        run: |
+          cat > "$RUNNER_TEMP/kill.sh" <<'END'
+          #!/bin/bash
+          who() { ps axo pid,user,stat,comm | grep -i 'webkit\|gpuext' | grep -v grep | cut -c1-220; }
+          P='com\.apple\.WebKit\.GPU|[G]PUExtension' S=${1:-KILL}
+          { echo "== $S, before, at $(date +%T)"; who; } >> "$RUNNER_TEMP/kill.txt" 2>&1
+          pkill -$S -f "$P" 2>> "$RUNNER_TEMP/kill.txt" || sudo pkill -$S -f "$P" 2>> "$RUNNER_TEMP/kill.txt"; r=$?
+          (sleep 4; { echo "== $S ($r), and four seconds later"; who; } >> "$RUNNER_TEMP/kill.txt" 2>&1; [ "$S" = STOP ] && { sleep 22; { echo "== and twenty-two seconds after that"; who; pkill -CONT -f "$P" || sudo pkill -CONT -f "$P"; } >> "$RUNNER_TEMP/kill.txt" 2>&1; }) > /dev/null 2>&1 &
+          exit $r
+          END
+          chmod +x "$RUNNER_TEMP/kill.sh"; echo "KILL=$RUNNER_TEMP/kill.sh" >> "$GITHUB_ENV"
+      # With fewer than four cores (and GitHub's newer Macs have three) Safari draws the page somewhere else than it does for everybody at home, and there it can neither show a canvas nor read one (WebKit bug 323881). So here it is told to do as it does at home.
+      - if: matrix.machine && !matrix.phone
+        run: |
+          echo "$(sysctl -n hw.physicalcpu) cores, $(sysctl -n machdep.cpu.brand_string), macOS $(sw_vers -productVersion), Safari $(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString)" || true
+          defaults write -g WebKit2GPUProcessForDOMRendering -bool true; sudo safaridriver --enable || true
+      # After some starts a simulator never opens anything, however often one asks, until it has been started again; and then it needs a minute.
       - if: matrix.phone
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 25
         run: |
-          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
-          echo "CAPS={\"browserName\":\"safari\",\"platformName\":\"iOS\",\"safari:useSimulator\":true,\"safari:deviceUDID\":\"$id\"}" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$id" -b
-      - run: node tools/boards.js "${{ matrix.what }}" "${{ github.run_id }}-${{ github.run_attempt }}"
-        env:
-          BOARDS: ${{ matrix.boards }}
-          TITLE: ${{ matrix.title }}
-          PLAY: 60
+          read -r id what <<< "$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | (.key | split(".") | last) as $os | .value[] | select(.name | startswith("iPhone")) | .udid + " " + .name + ", " + $os] | last')"; echo "the telephone: $what"
+          cat > "$RUNNER_TEMP/open.sh" <<'END'
+          #!/bin/bash
+          for i in 1 2 3 4 5 6 7 8; do
+            xcrun simctl openurl "$PHONE" "$1" && exit 0
+            echo "nothing was opened, so it is started again ($i)"; xcrun simctl shutdown "$PHONE"; xcrun simctl bootstatus "$PHONE" -b | tail -1; sleep ${PAUSE:-60}
+          done
+          exit 1
+          END
+          chmod +x "$RUNNER_TEMP/open.sh"; export PHONE=$id; echo "PHONE=$id" >> "$GITHUB_ENV"; echo "OPEN=$RUNNER_TEMP/open.sh" >> "$GITHUB_ENV"; echo "CAMERA=xcrun simctl io $id screenshot" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b | tail -3; sleep ${PAUSE:-60}; "$RUNNER_TEMP/open.sh" https://example.com/   # and now its Safari is there, before anything depends on it
+      - if: matrix.phone
+        run: node tools/boards.js alone
+        env: { SCENES: '1.3,7.1', KILL: '' }
+      - run: node tools/boards.js "${{ matrix.what }}" "${{ github.run_id }}-${{ github.run_attempt }}${{ matrix.key }}" ${{ matrix.browser }}
+      - if: matrix.phone
+        run: node tools/boards.js alone
+        env: { SCENES: '1.3' }
+      # The whole evening. And then as it was in the first run, with the fault of this machine: there only the page has changed since.
+      - if: "!cancelled() && matrix.name == 'Safari'"
+        run: pkill -x Safari || true; sleep 3; node tools/boards.js evening
+        env: { WHOLE: 1100 }
+      - if: "!cancelled() && matrix.name == 'Safari'"
+        run: pkill -x Safari || true; sleep 3; defaults delete -g WebKit2GPUProcessForDOMRendering || true; node tools/boards.js safari
+        env: { NOTE: 'as in the first run, on a Mac with too few cores' }
+      # What the public page does when its pictures are lost: that one has not been mended yet. And then this one again, when whoever draws them does not die, but hangs.
+      - if: "!cancelled() && matrix.what == 'alone'"
+        run: pkill -x Safari || true; sleep 3; node tools/boards.js alone
+        env: { PAGE: 'https://rusheekb.github.io/call-me-a-taxi/', SCENES: '1.3', NOTE: the public page }
+      - if: "!cancelled() && matrix.what == 'alone'"
+        run: pkill -x Safari || true; sleep 3; KILL="$KILL STOP" node tools/boards.js alone
+        env: { SCENES: '1.3', NOTE: it hangs }
+      - if: always() && matrix.machine
+        run: sleep 5; cat "$RUNNER_TEMP/kill.txt" || true
+  # GitHub is short of its newer Macs (arm64), and a job that has not got one after about fifteen minutes is given up. So there are only three of them, what matters most is asked on an older one (Intel) as well, and each of them gets a second try if the first has come to nothing.
+  alone:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    strategy: { matrix: { include: [ &alone { name: Safari alone, what: alone, machine: macos-latest, whole: 300 } ] } }
+    env: *env
+    steps: *steps
+  alone-again:
+    needs: alone
+    if: always() && needs.alone.result != 'success'
+    name: ${{ matrix.name }}, second try
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    strategy: { matrix: { include: [ *alone ] } }
+    env: *env
+    steps: *steps
+  safari:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    strategy: { matrix: { include: [ &safari { name: Safari, what: safari, machine: macos-latest, whole: 300 } ] } }
+    env: *env
+    steps: *steps
+  safari-again:
+    needs: safari
+    if: always() && needs.safari.result != 'success'
+    name: ${{ matrix.name }}, second try
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    strategy: { matrix: { include: [ *safari ] } }
+    env: *env
+    steps: *steps
+  iphone:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    strategy: { matrix: { include: [ &iphone { name: iPhone, what: safari, machine: macos-latest, phone: true, whole: 600, title: Safari on an iPhone (simulator) and Chrome on a Mac } ] } }
+    env: *env
+    steps: *steps
+  iphone-again:
+    needs: iphone
+    if: always() && needs.iphone.result != 'success'
+    name: ${{ matrix.name }}, second try
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 120
+    strategy: { matrix: { include: [ *iphone ] } }
+    env: *env
+    steps: *steps
