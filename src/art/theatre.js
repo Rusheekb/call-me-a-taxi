@@ -166,7 +166,8 @@
   function dark(c, amount, pools, tone) {
     if (amount <= 0.01) return;
     const q = 0.5, W = Math.ceil(S.w * q), H = Math.ceil((S.floor + 30 - S.y) * q);
-    const sheet = keep('sheet', () => ({ img: mk(W, H) })).img, d = sheet.getContext('2d'); d.setTransform(1, 0, 0, 1, 0, 0); d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, W, H);
+    const sheet = keep('sheet', () => ({ img: mk(W, H) })).img; if (sheet.width < 2) return;          // there is none yet
+    const d = sheet.getContext('2d'); d.setTransform(1, 0, 0, 1, 0, 0); d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, W, H);
     d.fillStyle = tone || '#0c1626'; d.globalAlpha = amount; d.fillRect(0, 0, W, H); d.globalAlpha = 1;
     d.setTransform(q, 0, 0, q, -S.x * q, -S.y * q); d.globalCompositeOperation = 'destination-out';
     for (const p of pools) {

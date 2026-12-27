@@ -129,7 +129,7 @@
     frame(now) {
       requestAnimationFrame(t => this.frame(t));
       if (!this.then) this.then = now; const gap = Math.min(now - this.then, 100); this.then = now;
-      G.audio.pump(); if (document.hidden) return; this.heed(); if (now > this.look) { this.look = now + (this.lull = Math.min(this.lull * 2, 10000)); G.ink.look(); } if (G.ink.lost) this.repaint();
+      G.audio.pump(); if (document.hidden) return; this.heed(); if (now > this.look) { this.look = now + (this.lull = Math.min(this.lull * 2, 10000)); G.ink.look(); } if (G.ink.lost && G.ink.look()) this.repaint();
       const d = this.d, v = this.view; v.busy = !!(this.todo && this.todo.length);
       if (v.busy) this.bake();
       if (this.hold && !v.busy) { this.hold = false; if (this.two) this.two.say('up', this.two.goes); }

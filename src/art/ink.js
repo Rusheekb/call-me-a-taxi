@@ -248,7 +248,7 @@
 
   /* Pictures are kept by name and drawn the first time they are wanted. At each new act, whatever nobody has
      looked at since the act before last is let go: the whole evening at once is more than a tablet will hold. */
-  let shelf = new Map(), list = null, blank = null, act = 0, dot = null, seen = false, lost = false;
+  const shelf = new Map(); let list = null, blank = null, act = 0, dot = null, seen = false, ever = false, lost = false;
   const none = () => blank || (blank = { img: mk(1, 1), x: 0, y: 0, w: 1, h: 1, S: 1 });
   function keep(name, make) {
     const have = shelf.get(name); if (have && !(have.again && have.again < performance.now())) { have.act = act; return have.s; }
@@ -257,14 +257,17 @@
     shelf.set(name, { s: s || none(), act, again: s ? 0 : performance.now() + 3000 }); return s || none();
   }
   /* In Safari it is not the page that draws, but a program of its own, to which the page hands its orders. It may be put out (somebody else wants the memory, or it has not answered for a quarter of a minute), and then all the pictures are blank and nobody says so; other browsers do. So there we keep a dot, and now and then somebody looks whether it is still where it was.
-     Whoever looks has to wait until everything ordered before has been drawn, and that is just as well: an order costs nothing, and if nobody ever waited they would pile up. So there is a look after every new picture, too. */
+     Whoever looks has to wait until everything ordered before has been drawn, and that is just as well: an order costs nothing, and if nobody ever waited they would pile up. So there is a look after every new picture, too.
+     Once they are lost, it says whether anything can be drawn again. */
   function look() {
-    if (typeof CanvasRenderingContext2D === 'undefined' || 'isContextLost' in CanvasRenderingContext2D.prototype) return;
+    if (typeof CanvasRenderingContext2D === 'undefined' || 'isContextLost' in CanvasRenderingContext2D.prototype) return true;
     if (!dot) dot = mk(2, 1).getContext('2d', { willReadFrequently: true }); if (!seen) dot.fillRect(0, 0, 1, 1); dot.fillRect(1, 0, 1, 1);
     let there = false; try { there = dot.getImageData(0, 0, 1, 1).data[3] > 0; } catch (e) { /* there are people who do not let a page look at its own pictures */ }
-    if (seen && !there) lost = true; seen = there;
+    if (there) ever = true; else if (ever) lost = true; return seen = there;
   }
-  function tidy() { act++; for (const [name, o] of shelf) if (o.act < act - 1) shelf.delete(name); }
+  /* A picture that is let go gives its room back at once. Nobody else has it: whoever wants one asks the shelf, every time. */
+  const free = (o, name) => { if (o.s !== blank && o.s.img) drop(o.s.img); shelf.delete(name); };
+  function tidy() { act++; shelf.forEach((o, name) => { if (o.act < act - 1) free(o, name); }); }
   /* Run some drawing code without drawing, and return the pictures it would have needed. */
   function wanted(f) { list = new Map(); try { f(); } catch (e) { /* it needed a real picture: it will be made when it is wanted */ } const l = [...list]; list = null; return l; }
 
@@ -272,5 +275,5 @@
   G.font = (size, which, style) => `${style ? style + ' ' : ''}${size}px ${FONTS[which || 'text']}`;
 
   G.PAL = PAL; G.P = P;
-  G.ink = { Ink, bake, put, keep, noise, outline, box, mixc, col, paper, mk, drop, wanted, tidy, look, names: () => [...shelf.keys()], clear() { shelf = new Map(); grain = null; lost = false; }, get lost() { return lost; }, get scale() { return scale; }, set scale(v) { scale = v; } };
+  G.ink = { Ink, bake, put, keep, noise, outline, box, mixc, col, paper, mk, drop, wanted, tidy, look, names: () => [...shelf.keys()], clear() { shelf.forEach(free); grain = null; lost = false; }, get lost() { return lost; }, get scale() { return scale; }, set scale(v) { scale = v; } };
 })(globalThis.G = globalThis.G || {});

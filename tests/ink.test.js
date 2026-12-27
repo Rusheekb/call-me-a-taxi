@@ -2,12 +2,12 @@
 /* The shelf with the pictures on it, without a screen: what if one will not come out, and what if somebody takes them all away? */
 const test = require('node:test'), assert = require('node:assert'), load = require('./load');
 
-/* A canvas that only knows where there is something on it. The browser it is in may lose everything (blank), may not say so (no isContextLost), and may not let anybody look (mood). */
+/* A canvas that only knows where there is something on it. The browser it is in may lose everything (blank), may not say so (no isContextLost), may not let anybody look, and may be away for a while, when orders go nowhere (mood). */
 let now = 1000, looks = 0, mood = ''; const every = [];
 class Context {
   constructor() { this.on = new Set(); every.push(this); }
-  fillRect(x, y, w, h) { for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) this.on.add(`${x + u},${y + v}`); }
-  getImageData(x, y) { looks++; if (mood === 'forbids') throw new Error('Nobody looks in here.'); return { data: [0, 0, 0, mood === 'blind' || !this.on.has(`${x},${y}`) ? 0 : 255] }; }
+  fillRect(x, y, w, h) { if (mood !== 'away') for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) this.on.add(`${x + u},${y + v}`); }
+  getImageData(x, y) { looks++; if (mood === 'forbids' || mood === 'away') throw new Error('Nobody looks in here.'); return { data: [0, 0, 0, mood === 'blind' || !this.on.has(`${x},${y}`) ? 0 : 255] }; }
 }
 globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return this.c || (this.c = new Context()); } };
 const blank = () => every.forEach(c => c.on.clear()), I = load('core/util', 'art/ink').ink;
@@ -27,6 +27,11 @@ test('a picture that will not come out does not spoil the others, and is not tri
   now += 3001; assert.strictEqual(I.keep('bad', bad).img.width, 4); now += 9999; assert.strictEqual(I.keep('bad', bad).img.width, 4); assert.strictEqual(n, 3);
 });
 
+/* This one comes before anybody has ever seen anything. */
+test('who may not look at the pictures does not take them for lost', () => {
+  for (const m of ['blind', 'forbids']) { safari(); mood = m; I.look(); I.clear(); for (let i = 0; i < 5; i++) { I.look(); I.keep(m + i, pic); } assert.ok(!I.lost, m); }
+});
+
 test('Safari loses the pictures without a word, and it is noticed', () => {
   safari(); I.look(); I.look(); assert.ok(!I.lost); I.keep('a', pic); assert.ok(!I.lost);
   blank(); I.look(); assert.ok(I.lost); I.look(); assert.ok(I.lost, 'and it is not forgotten before somebody has cleared the shelf'); I.clear(); assert.ok(!I.lost); assert.deepStrictEqual(I.names(), []);
@@ -39,6 +44,12 @@ test('in Safari every new picture is waited for, and only the new ones', () => {
 
 test('a browser that says so itself is not asked', () => { other(); looks = 0; I.keep('a', pic); blank(); I.look(); assert.ok(!I.lost); assert.strictEqual(looks, 0); });
 
-test('who may not look at the pictures does not take them for lost', () => {
-  for (const m of ['blind', 'forbids']) { safari(); mood = m; I.look(); I.clear(); for (let i = 0; i < 5; i++) { I.look(); I.keep(m + i, pic); } assert.ok(!I.lost, m); }
+test('it is noticed while Safari has nobody who could draw: they are not made again before it has', () => {
+  safari(); I.look(); I.keep('a', pic); blank(); mood = 'away'; assert.ok(!I.look()); assert.ok(I.lost); for (let i = 0; i < 3; i++) assert.ok(!I.look(), 'nothing can be drawn yet'); assert.ok(I.lost);
+  mood = ''; assert.ok(I.look()); assert.ok(I.lost, 'the pictures are still blank'); I.clear(); assert.ok(I.look()); assert.ok(!I.lost);
+});
+
+test('what is let go gives its room back at once, and the nothing that stands in for a picture stays what it is', t => {
+  const a = I.keep('a', pic), no = I.keep('no', () => { throw new Error('no'); }); assert.throws(() => t.mock.timers.tick(1)); I.tidy(); I.keep('b', pic); assert.strictEqual(a.img.width, 4); I.tidy(); assert.strictEqual(a.img.width, 0); assert.deepStrictEqual(I.names(), ['b']);
+  const b = I.keep('b', pic); I.clear(); assert.strictEqual(b.img.width, 0); assert.strictEqual(no.img.width, 1); I.wanted(() => assert.strictEqual(I.keep('c', pic), no));
 });

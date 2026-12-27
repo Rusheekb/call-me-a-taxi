@@ -137,7 +137,7 @@ A.kettle = (r, o) => put(r.c, keep('act2/kettle', () => bake(-20, -36, 40, 38, k
 - Text people must read is at least 15 units high. `G.props.layout` breaks it into lines of about the same length. No flashing faster than three times a second.
 - Never change the game from a drawing. Ease with `r.dt`, not with a counter: a drawing may happen twice in a tick or not at all.
 - Pictures that nothing has used since the act before last are thrown away, so a drawing may be made again. It must come out the same.
-- And sometimes the browser loses all of them at once: a phone that needs the memory, a graphics driver that starts again. Then they are made again too (`look` in `src/art/ink.js`). So ask `keep` for a picture in every frame, and never put one away in a variable of your own: that one would stay blank.
+- And sometimes the browser loses all of them at once: a phone that needs the memory, a graphics driver that starts again. Then they are made again too (`look` in `src/art/ink.js`). So ask `keep` for a picture in every frame, and never put one away in a variable of your own: whatever leaves the shelf is made nothing at once, so that its room can be used again, and nothing cannot be put on a stage.
 - A machine that cannot draw forty pictures a second is given fewer dots, by itself (`keepUp` in `src/main.js`). So count on units, never on pixels of the canvas.
 
 ### Sound
