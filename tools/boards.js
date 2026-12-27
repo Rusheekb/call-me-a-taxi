@@ -12,6 +12,8 @@
    PAGE, BOARDS (with commas) and PLAY in the environment: another copy of the page ("here" is the one in this folder), other boards, and how many seconds they play. It needs playwright-core and Chrome.
    And for a slow machine SLOW (3: have three times the patience), for one end whose other end may be late WAIT (in seconds), and NOTE, which is written beside every result.
    Safari has its own driver. A telephone has none: OPEN is the command that opens an address on it, and the page asks this program what to do next. CAMERA takes a picture of its screen.
+   GitHub's newer Macs have only three cores, and there Safari shows no page at all until it is told to draw as it does on others: defaults write -g WebKit2GPUProcessForDOMRendering -bool true
+   (The jobs that did all this on GitHub's machines, on 27 December 2026: git show bcc33f7:.github/workflows/boards.yml)
    It always ends well, whatever it has found; except, on GitHub, for one end of two that nobody ever came to. */
 'use strict';
 const crypto = require('crypto'), tls = require('tls'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { spawn, exec, execSync } = require('child_process'), load = require('../tests/load');
