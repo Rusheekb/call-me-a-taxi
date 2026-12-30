@@ -82,7 +82,8 @@ legend { font: 400 18px/1 "Ultra", Georgia, serif; padding: 0 10px 0 0; }
 .hand { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; }
 .hand.right { justify-content: flex-end; }
 #touch button { flex: 1 1 0; min-width: 0; max-width: 84px; height: 58px; border: 1.5px solid var(--card); border-radius: 8px; background: rgba(253, 249, 239, .1); touch-action: none; padding: 0; }
-/* The arrows are cut out, and not written: of the ones that point left and right an iPhone makes little blue boxes. */
+/* The arrows are cut out, because an iPhone makes little blue boxes of the usual ones. The written ones underneath are for somebody who still has an old copy of this file, and hidden from everybody else. */
+#touch [data-act]:not(.call) { font-size: 0; }
 #touch [data-act]:not(.call)::before { content: ''; display: block; width: 16px; height: 14px; margin: auto; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 @media (forced-colors: active) { #touch [data-act]:not(.call)::before { forced-color-adjust: none; background: ButtonText; } }
 #touch [data-act=R]::before { transform: rotate(90deg); } #touch [data-act=B]::before { transform: rotate(180deg); } #touch [data-act=L]::before { transform: rotate(-90deg); }

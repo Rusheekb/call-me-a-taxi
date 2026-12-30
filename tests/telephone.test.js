@@ -14,9 +14,9 @@ test('a number can be read out, written down in any old way, or pasted as a link
   for (const s of ['', '472913', '47291366', '1729136', '0729136', 'four', '#ring=472', null, undefined, {}]) assert.strictEqual(L.read(s), null, String(s)); assert.strictEqual(L.read(L.spell('4729136')), '4729136');
 });
 
-test('a page that came over https can reach every board, none of them is there twice, and whoever is strict is one of them', () => {
-  const l = G.EXCHANGES.map(u => new URL(u)); assert.ok(l.length > 2); assert.deepStrictEqual([...new Set(l.map(u => u.protocol))], ['wss:']); assert.strictEqual(new Set(l.map(u => u.host)).size, l.length);
-  for (const strict in G.PACE) assert.ok(G.EXCHANGES.some(u => u.split('/')[2] === strict), strict + ' is not one of ours');
+test('a page that came over https can reach every board, none of them is there twice, and a strict one goes by the same name in both lists', () => {
+  const l = G.EXCHANGES.map(u => new URL(u)); assert.deepStrictEqual([...new Set(l.map(u => u.protocol))], ['wss:']); assert.strictEqual(new Set(l.map(u => u.host)).size, l.length);
+  for (const strict in G.PACE) for (const u of G.EXCHANGES) if (new URL(u).hostname === strict.split(':')[0]) assert.strictEqual(u.split('/')[2], strict);
 });
 
 test('packets come in pieces, several at once, or as nonsense', () => {

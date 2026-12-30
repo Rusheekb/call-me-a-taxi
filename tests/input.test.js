@@ -70,3 +70,7 @@ test('the arrows on the keys are drawn, and everything else is written', () => {
   i.used = ['touch', 'pad']; i.pads = [null, 0]; const key = (seat, act) => { said.length = drawn.length = 0; G.props.keycap({ c, t: 0 }, 0, 0, i.label(seat, act), {}); return said.length ? said.join() : drawn[0]; };
   assert.deepEqual(['L', 'R', 'J', 'B', 'C'].map(a => key(0, a)), [180, 0, 270, 90, 'CALL']); assert.deepEqual(['L', 'R', 'J', 'B', 'C'].map(a => key(1, a)), [180, 0, 'A', 90, 'X']);
 });
+test('the buttons under the thumbs are called what the hints call them', () => {
+  const i = new G.Input(), html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'), l = [...html.matchAll(/<button [^>]*data-seat="([01])" data-act="(.)"[^>]*>([^<]*)</g)]; i.used = ['touch', 'touch'];
+  assert.equal(l.length, 10); for (const [, seat, act, name] of l) assert.equal(name, i.label(+seat, act), 'seat ' + seat + ', ' + act);
+});
