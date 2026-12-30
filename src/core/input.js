@@ -13,7 +13,7 @@
   ];
   /* Never bound: Shift, Ctrl, Alt and Tab belong to the browser or the system. */
   const NEVER = /^(Shift|Control|Alt|Meta|Tab|Escape|F\d+|Slash|Quote|CapsLock|ContextMenu)/;
-  const PADNAMES = { L: '◀', R: '▶', J: 'A', B: '▼', C: 'X' }, TOUCHNAMES = { L: '◀', R: '▶', J: '▲', B: '▼', C: 'CALL' };
+  const PADNAMES = { L: '◄', R: '►', J: 'A', B: '▼', C: 'X' }, TOUCHNAMES = { L: '◄', R: '►', J: '▲', B: '▼', C: 'CALL' };
 
   const clone = k => k.map(s => Object.fromEntries(Object.entries(s).map(([a, v]) => [a, v.slice()])));
 

@@ -5,7 +5,7 @@
 (function (G) {
   'use strict';
   /* Anybody with a board of their own can put it here. All of them must be the same for both players. */
-  G.EXCHANGES = G.EXCHANGES || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  G.EXCHANGES = G.EXCHANGES || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://iot.coreflux.cloud/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
   /* How long to wait before the same board gets another note, in ms: 64, but this one passes on no more than ten a second from each of us, and is silent about the rest. A few of the ten are for other things. */
   G.PACE = Object.assign({ 'broker.emqx.io:8084': 130 }, G.PACE);
   G.unseen = () => !!globalThis.document && document.hidden;          // then a timer may take a minute

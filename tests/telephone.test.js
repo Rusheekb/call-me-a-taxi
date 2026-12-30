@@ -14,6 +14,11 @@ test('a number can be read out, written down in any old way, or pasted as a link
   for (const s of ['', '472913', '47291366', '1729136', '0729136', 'four', '#ring=472', null, undefined, {}]) assert.strictEqual(L.read(s), null, String(s)); assert.strictEqual(L.read(L.spell('4729136')), '4729136');
 });
 
+test('a page that came over https can reach every board, none of them is there twice, and whoever is strict is one of them', () => {
+  const l = G.EXCHANGES.map(u => new URL(u)); assert.ok(l.length > 2); assert.deepStrictEqual([...new Set(l.map(u => u.protocol))], ['wss:']); assert.strictEqual(new Set(l.map(u => u.host)).size, l.length);
+  for (const strict in G.PACE) assert.ok(G.EXCHANGES.some(u => u.split('/')[2] === strict), strict + ' is not one of ours');
+});
+
 test('packets come in pieces, several at once, or as nonsense', () => {
   for (const n of [0, 1, 100, 127, 128, 5000, 16383, 16384, 60000]) {
     const p = M.leave('here', new Uint8Array(n).fill(7)), all = join(p, M.ping()); assert.strictEqual(M.first(p.subarray(0, p.length - 1)), null); const f = M.first(all); assert.strictEqual(f.type, 3); assert.strictEqual(f.body.length, n + 6); assert.strictEqual(M.first(f.rest).type, 12);

@@ -58,3 +58,15 @@ test('only a button sits a gamepad down; a stick that leans by itself does not, 
   assert.deepEqual(push(2), [0, R | C]); assert.deepEqual(heard, [1]); push(); press(i, 'ArrowLeft'); assert.deepEqual(i.read(), [L, R], 'now both halves are hers'); let_go(i, 'ArrowLeft');
   i.putDown(1); assert.deepEqual(i.pads, [null, null]); assert.equal(i.label(1, 'L'), '←'); push(); assert.deepEqual(push(), [0, 0], 'and it stays down'); pad.axes = [0, 0]; assert.deepEqual(push(14), [0, L]); assert.deepEqual(heard, [1, 1], 'until somebody presses something');
 });
+
+/* Some characters are also little coloured pictures, and an iPhone likes those better: it made blue boxes of the arrows that point left and right. So the arrows are drawn, and there is nothing in the game that a telephone could take for a picture. */
+test('no telephone can make a little picture of anything that is written here', () => {
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), all = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? all(d + '/' + e.name) : /\.(js|css)$/.test(e.name) && e.name !== 'fonts.css' ? [d + '/' + e.name] : [])), found = [];
+  for (const f of ['index.html', ...all('src')]) for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/\p{Extended_Pictographic}/gu)) found.push(f + ' ' + m[0]); assert.deepEqual(found, []);
+});
+test('the arrows on the keys are drawn, and everything else is written', () => {
+  load('art/ink', 'render/props'); const i = G.input, said = [], drawn = []; let turn = 0;
+  const c = new Proxy({ measureText: s => ({ width: s.length * 9 }), fillText: s => said.push(s), save() { turn = 0; }, rotate(a) { turn = Math.round(a / Math.PI * 180); }, lineTo() { drawn.push(turn); } }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  i.used = ['touch', 'pad']; i.pads = [null, 0]; const key = (seat, act) => { said.length = drawn.length = 0; G.props.keycap({ c, t: 0 }, 0, 0, i.label(seat, act), {}); return said.length ? said.join() : drawn[0]; };
+  assert.deepEqual(['L', 'R', 'J', 'B', 'C'].map(a => key(0, a)), [180, 0, 270, 90, 'CALL']); assert.deepEqual(['L', 'R', 'J', 'B', 'C'].map(a => key(1, a)), [180, 0, 'A', 90, 'X']);
+});

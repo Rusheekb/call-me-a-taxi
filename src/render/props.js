@@ -88,7 +88,9 @@
     const R = (y0, hh, f) => { c.beginPath(); if (c.roundRect) c.roundRect(-wide / 2, y0, wide, hh, 4); else c.rect(-wide / 2, y0, wide, hh); c.fillStyle = f; c.fill(); };
     c.lineWidth = 1.4; c.strokeStyle = PAL.ink; R(-h / 2 + 2.6, h, PAL.ink); c.stroke();
     R(-h / 2 + d, h - 1, o.lit ? '#fff3c9' : PAL.card); c.stroke();
-    c.fillStyle = PAL.ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = G.font(size * 1.12, 'gothic'); c.fillText(label, 0, d + 0.4);
+    c.fillStyle = PAL.ink; const way = '►▼◄▲'.indexOf(label), s = size * 0.36;
+    if (way < 0) { c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = G.font(size * 1.12, 'gothic'); c.fillText(label, 0, d + 0.4); }
+    else { c.translate(0, d - 0.5); c.rotate(way * Math.PI / 2); c.beginPath(); c.moveTo(s, 0); c.lineTo(-s, -s * 1.1); c.lineTo(-s, s * 1.1); c.fill(); }          // drawn, and not written: every telephone has its own idea of an arrow
     c.restore(); return wide;
   };
   /* A key that wants pressing, over somebody's head: "hold SPACE". */
